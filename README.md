@@ -76,6 +76,37 @@ cd ../../backend/src/Focus.Api && dotnet run
 
 The service worker is only active in production builds. The database location can be changed with the `ConnectionStrings__Focus` environment variable, for example `Data Source=D:\data\focus.db`.
 
+## Deployment (Proxmox LXC + Cloudflare)
+
+[`.github/workflows/build-deploy.yml`](.github/workflows/build-deploy.yml) tests and builds every push and pull request on GitHub's runners, producing a self-contained linux-x64 bundle (no .NET needed on the server). Pushes to `main` (or *Run workflow* by hand) are then deployed by a self-hosted runner inside a Debian LXC, and Cloudflare Tunnel makes it reachable on your domain without opening ports.
+
+**One-time setup**
+
+1. Create a Debian 12/13 amd64 LXC in Proxmox (1 core, 1 GB RAM and 8 GB disk are plenty).
+2. In Cloudflare Zero Trust → *Networks* → *Tunnels*, create a tunnel (type *cloudflared*) and copy the token from the install command. Add a **Public Hostname** (e.g. `focus.example.com`) with service `http://127.0.0.1:5080`.
+3. On GitHub → *Settings* → *Actions* → *Runners* → *New self-hosted runner*, copy the registration token (valid for an hour).
+4. Copy [`deploy/setup-lxc.sh`](deploy/setup-lxc.sh) into the container and run it as root:
+
+   ```bash
+   bash setup-lxc.sh --repo <owner>/Focus --runner-token <runner token> --tunnel-token <tunnel token>
+   ```
+
+5. Push to `main`, or run the workflow by hand from the *Actions* tab.
+
+**On the server**
+
+| What | Where |
+| --- | --- |
+| App (current release) | `/opt/focus/current` → `/opt/focus/releases/<timestamp>`, the last 5 are kept |
+| Database and sign-in keys | `/var/lib/focus/focus.db`, `/var/lib/focus/keys` |
+| Database backups | `/var/lib/focus/backups/<timestamp>`, taken before every deploy, the last 10 are kept |
+| Extra settings (e.g. GitHub sign-in) | `/etc/focus/focus.env`, then `systemctl restart focus` |
+| Logs | `journalctl -u focus -f` |
+
+Each deploy stops the app, backs up the database, switches to the new release and starts it. If the app doesn't answer within a minute, the database backup and the previous release are restored and the workflow fails. The app listens only on `127.0.0.1:5080`, reads the visitor's address and `https` from Cloudflare's forwarded headers, and the runner can run `/usr/local/bin/focus-deploy` as root but nothing else.
+
+> If the repository is public, set *Settings* → *Actions* → *General* → *Fork pull request workflows* to require approval for all outside collaborators, so nobody else's pull request can run code on your server's runner.
+
 ## Tests
 
 ```bash

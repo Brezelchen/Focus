@@ -1,0 +1,85 @@
+# Builds and tests Focus on every push and pull request. Pushes to main (and manual runs) are then
+# deployed by the self-hosted runner in the Proxmox LXC (see "Deployment" in README.md).
+name: Build & deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/focus-web/package-lock.json
+
+      - name: Backend tests
+        working-directory: backend
+        run: dotnet test
+
+      - name: Install frontend dependencies
+        working-directory: frontend/focus-web
+        run: npm ci
+
+      - name: Frontend tests
+        working-directory: frontend/focus-web
+        run: npx ng test --watch=false
+
+      # Writes the app into backend/src/Focus.Api/wwwroot, which dotnet publish then picks up.
+      - name: Build frontend
+        working-directory: frontend/focus-web
+        run: npx ng build
+
+      # Self-contained, so the LXC doesn't need .NET installed.
+      - name: Publish
+        run: >
+          dotnet publish backend/src/Focus.Api/Focus.Api.csproj
+          -c Release -r linux-x64 --self-contained
+          -o publish
+
+      # Tar keeps the executable bit on Focus.Api (artifact zips drop it).
+      - name: Package
+        run: tar -czf focus.tar.gz -C publish .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focus
+          path: focus.tar.gz
+          retention-days: 14
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, focus-prod]
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: focus
+          path: ${{ runner.temp }}/focus
+
+      # focus-deploy is installed by deploy/setup-lxc.sh: it backs up the database, switches to the
+      # new release, restarts the service and rolls back if the app doesn't come up.
+      - name: Deploy
+        run: sudo /usr/local/bin/focus-deploy "${{ runner.temp }}/focus/focus.tar.gz"
+
+      - name: Clean up
+        if: always()
+        run: rm -rf "${{ runner.temp }}/focus"
