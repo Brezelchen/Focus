@@ -26,15 +26,15 @@ internal static class DayPlanner
 
     /// <summary>
     /// Records that <paramref name="task"/> left <paramref name="date"/> unfinished.
-    /// Leaving a future day erases the entry (plans for the future aren't history yet);
-    /// leaving today or a past day keeps it as "planned but not completed".
+    /// Leaving today or a future day erases the entry (the plan is still being made, so it isn't history yet);
+    /// leaving a past day (the rollover) keeps it as "planned but not completed".
     /// </summary>
     public static void Leave(TaskItem task, DateOnly date, DateOnly today, DateTime now)
     {
         var entry = task.PlanEntries.FirstOrDefault(e => e.Date == date);
         if (entry is null) return;
 
-        if (date > today)
+        if (date >= today)
         {
             task.PlanEntries.Remove(entry);
             return;

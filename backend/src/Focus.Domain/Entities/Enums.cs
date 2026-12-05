@@ -22,7 +22,7 @@ public enum PlanOutcome
     /// <summary>Done while planned for that day.</summary>
     Completed = 1,
 
-    /// <summary>Left the day unfinished: moved back to the backlog, moved to another day, or rolled over.</summary>
+    /// <summary>Left a past day unfinished (rolled over to the backlog).</summary>
     NotCompleted = 2,
 }
 

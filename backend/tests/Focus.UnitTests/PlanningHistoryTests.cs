@@ -29,7 +29,7 @@ public sealed class PlanningHistoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Moving_a_task_back_to_the_backlog_today_still_counts_as_planned()
+    public async Task Moving_a_task_back_to_the_backlog_today_no_longer_counts_as_planned()
     {
         var a = await _app.Tasks.CreateAsync(new CreateTaskRequest("A", PlannedDate: Today));
         await _app.Tasks.MoveAsync(a.Id, new MoveTaskRequest(null, 0));
@@ -37,7 +37,7 @@ public sealed class PlanningHistoryTests : IDisposable
         var day = await _app.Days.GetDayAsync(Today);
 
         Assert.Empty(day.Tasks);
-        Assert.Equal(1, day.Planned);
+        Assert.Equal(0, day.Planned);
         Assert.Equal(0, day.Done);
     }
 
