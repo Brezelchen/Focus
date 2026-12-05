@@ -15,6 +15,8 @@ import {
   HabitMonth,
   HabitMonthNote,
   IsoDate,
+  ListDetail,
+  ListInput,
   Mood,
   RecurrenceInput,
   RolloverResult,
@@ -24,6 +26,7 @@ import {
   TagColor,
   Task,
   TaskInput,
+  TaskList,
   Template,
   TemplateInput,
 } from './models';
@@ -49,12 +52,33 @@ export class Api {
     return this.http.put<DayNote | null>(`/api/days/${date}/note`, { mood, reflection });
   }
 
+  // Lists
+  lists(): Observable<TaskList[]> {
+    return this.http.get<TaskList[]>('/api/lists');
+  }
+  list(id: number): Observable<ListDetail> {
+    return this.http.get<ListDetail>(`/api/lists/${id}`);
+  }
+  createList(input: ListInput): Observable<TaskList> {
+    return this.http.post<TaskList>('/api/lists', input);
+  }
+  updateList(id: number, input: ListInput): Observable<TaskList> {
+    return this.http.put<TaskList>(`/api/lists/${id}`, input);
+  }
+  /** Its tasks move to the backlog, or with deleteTasks its open tasks are deleted. */
+  deleteList(id: number, deleteTasks: boolean): Observable<void> {
+    return this.http.delete<void>(`/api/lists/${id}`, { params: { deleteTasks } });
+  }
+  reorderLists(ids: number[]): Observable<void> {
+    return this.http.put<void>('/api/lists/order', { ids });
+  }
+
   // Tasks
   backlog(): Observable<Task[]> {
     return this.http.get<Task[]>('/api/tasks');
   }
-  quickAdd(text: string, plannedDate: IsoDate | null): Observable<Task> {
-    return this.http.post<Task>('/api/tasks/quick', { text, plannedDate });
+  quickAdd(text: string, plannedDate: IsoDate | null, listId: number | null = null): Observable<Task> {
+    return this.http.post<Task>('/api/tasks/quick', { text, plannedDate, listId });
   }
   updateTask(id: number, input: TaskInput): Observable<Task> {
     return this.http.put<Task>(`/api/tasks/${id}`, input);

@@ -237,6 +237,13 @@
       <div class="backlog-head">
         <h3>📥 Backlog <span class="count">{{ store.backlog().length }}</span></h3>
       </div>
+      <!-- Phones: the sidebar with the custom lists is a bottom bar there, so the lists are reachable from here. -->
+      <nav class="list-links" aria-label="Lists">
+        @for (list of lists.lists(); track list.id) {
+          <a class="chip" [routerLink]="['/lists', list.id]">{{ list.icon }} {{ list.name }}@if (list.openCount) { · {{ list.openCount }}}</a>
+        }
+        <button class="chip" type="button" (click)="listDialogs.create()">＋ New list</button>
+      </nav>
       <div class="backlog-add">
         <input
           class="input"

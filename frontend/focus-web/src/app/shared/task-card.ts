@@ -1,6 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output } from '@angular/core';
-import { DueState, dayDiff, dueLabel, formatMinutes, todayIso } from '../core/dates';
+import { DueState, dayDiff, dueLabel, formatMinutes, longDate, relativeDayName, todayIso } from '../core/dates';
 import { describeRepeat, shortRepeat } from '../core/recurrence';
 import { Subtask, Task } from '../core/models';
 
@@ -41,6 +41,14 @@ export type TaskAction = 'edit' | 'delete' | 'template' | 'untemplate' | 'focus'
         }
         @if (task().tag; as tag) {
           <span class="chip" [attr.data-color]="tag.color">#{{ tag.name }}</span>
+        }
+        @if (task().list; as list) {
+          @if (location() !== 'list') {
+            <span class="chip list-chip" [title]="'In the list ' + list.name">{{ list.icon }} {{ list.name }}</span>
+          }
+        }
+        @if (location() === 'list' && task().plannedDate; as date) {
+          <span class="chip" data-color="mint" [title]="'Planned for ' + date">🗓️ {{ plannedLabel() }}</span>
         }
         @if (checklist(); as c) {
           <button
@@ -103,13 +111,20 @@ export type TaskAction = 'edit' | 'delete' | 'template' | 'untemplate' | 'focus'
           <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('reopen')">↩️ Mark as not done</button>
         } @else {
           <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('edit')">✏️ Edit</button>
-          @if (location() !== 'focus') {
+          @if (location() !== 'focus' && location() !== 'list') {
             <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('focus')">🎧 Add to focus</button>
           }
-          @if (location() === 'backlog') {
+          @if (location() === 'list') {
+            @if (task().plannedDate !== today) {
+              <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('toToday')">☀️ Plan for today</button>
+            }
+            @if (task().plannedDate) {
+              <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('toBacklog')">📋 Unplan (keep in list)</button>
+            }
+          } @else if (location() === 'backlog') {
             <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('toToday')">☀️ Move to day</button>
           } @else {
-            <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('toBacklog')">📥 Back to backlog</button>
+            <button cdkMenuItem (cdkMenuItemTriggered)="action.emit('toBacklog')">{{ backLabel() }}</button>
           }
         }
         @if (task().templateId) {
@@ -125,7 +140,8 @@ export type TaskAction = 'edit' | 'delete' | 'template' | 'untemplate' | 'focus'
 })
 export class TaskCard {
   readonly task = input.required<Task>();
-  readonly location = input<'day' | 'backlog' | 'focus'>('day');
+  /** Where the card is shown: a day, the backlog, the focus tray, or a custom list's page. */
+  readonly location = input<'day' | 'backlog' | 'focus' | 'list'>('day');
   readonly readonly = input(false);
   readonly compact = input(false);
 
@@ -139,7 +155,19 @@ export class TaskCard {
     return items.length ? { done: items.filter((s) => s.isDone).length, total: items.length } : null;
   });
   /** Steps are shown on the day's open, full-size cards; collapsed in the backlog and once done. */
-  protected readonly expanded = linkedSignal(() => !this.compact() && !this.isDone() && this.location() !== 'backlog');
+  protected readonly expanded = linkedSignal(() => !this.compact() && !this.isDone() && this.location() !== 'backlog' && this.location() !== 'list');
+  protected readonly today = todayIso();
+  /** Unplanned tasks of a list go back to that list (which may be hidden from the backlog). */
+  protected readonly backLabel = computed(() => {
+    const list = this.task().list;
+    return list ? `📋 Back to ${list.name}` : '📥 Back to backlog';
+  });
+  protected readonly plannedLabel = computed(() => {
+    const date = this.task().plannedDate;
+    if (!date) return '';
+    const diff = dayDiff(date, this.today);
+    return diff >= -1 && diff <= 6 ? relativeDayName(date, this.today) : longDate(date);
+  });
   protected readonly estimate = computed(() => formatMinutes(this.task().estimateMinutes));
   protected readonly repeat = computed(() => {
     const r = this.task().repeat;

@@ -9,16 +9,18 @@ import {
   moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { addDays, formatMinutes, greeting, longDate, relativeDayName } from '../../core/dates';
 import { describeRepeat, lowerFirst } from '../../core/recurrence';
 import { Subtask, Task, Template } from '../../core/models';
 import { HabitStore } from '../../core/habit.store';
+import { ListStore } from '../../core/list.store';
 import { PetService } from '../../core/pet.service';
 import { PlannerStore } from '../../core/planner.store';
 import { ProgressRing } from '../../shared/progress-ring';
 import { Pup, PupMood } from '../../shared/pup';
 import { TaskAction, TaskCard } from '../../shared/task-card';
+import { ListDialogs } from '../lists/list-dialogs';
 import { DayReflection } from './day-reflection';
 import { HabitStrip } from './habit-strip';
 import { MorningRitual } from './morning-ritual';
@@ -45,6 +47,7 @@ const NARROW = '(max-width: 560px)';
     Pup,
     DayReflection,
     HabitStrip,
+    RouterLink,
   ],
   templateUrl: './today-page.html',
   styleUrl: './today-page.scss',
@@ -58,6 +61,8 @@ export class TodayPage {
   private readonly dialog = inject(Dialog);
   private readonly router = inject(Router);
   protected readonly dialogs = inject(TaskDialogs);
+  protected readonly lists = inject(ListStore);
+  protected readonly listDialogs = inject(ListDialogs);
 
   private readonly quickInput = viewChild<ElementRef<HTMLInputElement>>('quick');
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchBox');

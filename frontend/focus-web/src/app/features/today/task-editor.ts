@@ -3,6 +3,7 @@ import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } fro
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { addDays, formatMinutes, parseIsoDate, todayIso } from '../../core/dates';
 import { Priority, Task, TemplateInput, Template } from '../../core/models';
+import { ListStore } from '../../core/list.store';
 import { PlannerStore } from '../../core/planner.store';
 import { parseDuration, parseQuickAdd } from '../../core/quick-add';
 import { ToastService } from '../../core/toast.service';
@@ -174,6 +175,18 @@ interface ChecklistRow {
         </div>
       </div>
 
+      @if (data.kind === 'task' && lists.lists().length) {
+        <div class="field">
+          <span>List</span>
+          <div class="options">
+            <button type="button" class="opt" [class.on]="listId() === null" (click)="listId.set(null)">None</button>
+            @for (l of lists.lists(); track l.id) {
+              <button type="button" class="opt" [class.on]="listId() === l.id" (click)="listId.set(l.id)">{{ l.icon }} {{ l.name }}</button>
+            }
+          </div>
+        </div>
+      }
+
       <div class="actions">
         <button type="button" class="btn btn-ghost" (click)="ref.close()">Cancel</button>
         <button type="submit" class="btn btn-primary" [disabled]="!title().trim()">Save</button>
@@ -237,6 +250,7 @@ export class TaskEditor {
   protected readonly data = inject<TaskEditorData>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<TemplateInput>>(DialogRef);
   protected readonly store = inject(PlannerStore);
+  protected readonly lists = inject(ListStore);
   private readonly toast = inject(ToastService);
 
   protected readonly icons = ICONS;
@@ -252,6 +266,7 @@ export class TaskEditor {
   protected readonly estimate = signal<number | null>(this.data.item.estimateMinutes);
   protected readonly priority = signal<Priority>(this.data.item.priority);
   protected readonly tagId = signal<number | null>(this.data.item.tag?.id ?? null);
+  protected readonly listId = signal<number | null>('list' in this.data.item ? (this.data.item.list?.id ?? null) : null);
   protected readonly icon = signal('icon' in this.data.item ? this.data.item.icon : '⭐');
   protected readonly dueDate = signal<string | null>('dueDate' in this.data.item ? this.data.item.dueDate : null);
 
@@ -390,7 +405,7 @@ export class TaskEditor {
       icon: this.icon(),
       repeat: this.repeat().value(),
       ...(this.data.kind === 'task'
-        ? { subtasks: rows.map((r) => ({ id: r.id, title: r.title.trim(), isDone: r.isDone })) }
+        ? { subtasks: rows.map((r) => ({ id: r.id, title: r.title.trim(), isDone: r.isDone })), listId: this.listId() }
         : { checklist: rows.map((r) => r.title.trim()) }),
     });
   }

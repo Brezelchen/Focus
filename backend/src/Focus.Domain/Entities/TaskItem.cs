@@ -25,6 +25,10 @@ public class TaskItem : IUserOwned
     public int? TagId { get; set; }
     public Tag? Tag { get; set; }
 
+    /// <summary>The custom list the task belongs to, if any. Independent of <see cref="PlannedDate"/>.</summary>
+    public int? ListId { get; set; }
+    public TaskList? List { get; set; }
+
     public int? TemplateId { get; set; }
     public TaskTemplate? Template { get; set; }
 

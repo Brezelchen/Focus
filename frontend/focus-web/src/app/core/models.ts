@@ -33,6 +33,38 @@ export interface Task {
   subtasks: Subtask[];
   /** Repeat rule of the task's series (its template), if it repeats. */
   repeat: Recurrence | null;
+  /** The custom list the task belongs to. */
+  list: ListRef | null;
+}
+
+/** The list a task belongs to, as shown on the task. */
+export interface ListRef {
+  id: number;
+  name: string;
+  icon: string;
+}
+
+/** A custom list such as "Groceries". */
+export interface TaskList extends ListRef {
+  /** Whether the list's unplanned tasks also show in the backlog. */
+  showInBacklog: boolean;
+  sortOrder: number;
+  /** Open tasks in the list (planned or not). */
+  openCount: number;
+}
+
+export interface ListDetail {
+  list: TaskList;
+  /** Unplanned tasks in manual order, then the ones planned for a day. */
+  open: Task[];
+  /** The most recently completed tasks. */
+  done: Task[];
+}
+
+export interface ListInput {
+  name: string;
+  icon: string;
+  showInBacklog: boolean;
 }
 
 export type Weekday = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
@@ -140,6 +172,8 @@ export interface TaskInput {
   priority: Priority;
   tagId: number | null;
   dueDate: IsoDate | null;
+  /** Tasks only: the custom list (null = none). */
+  listId?: number | null;
   /** Replaces the checklist; omit to keep it unchanged. */
   subtasks?: SubtaskInput[];
   /** Repeat rule (null = doesn't repeat); omit to leave it as it is. */

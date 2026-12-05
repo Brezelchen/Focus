@@ -40,6 +40,33 @@ public sealed class ApiTests(FocusApiFactory factory) : IClassFixture<FocusApiFa
     private sealed record TaskDto(int Id, string Title, string Status, DateOnly? PlannedDate, int? EstimateMinutes, string Priority, TagDto? Tag, DateTime CreatedAt);
     private sealed record DayDto(DateOnly Date, List<TaskDto> Tasks, int Planned, int Done);
 
+    private sealed record ListRef(int Id, string Name, string Icon);
+    private sealed record ListDto(int Id, string Name, string Icon, bool ShowInBacklog, int OpenCount);
+    private sealed record ListTask(int Id, string Title, ListRef? List);
+    private sealed record ListDetail(ListDto List, List<ListTask> Open, List<ListTask> Done);
+
+    [Fact]
+    public async Task Custom_lists_round_trip()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var client = await Client(today.ToString("yyyy-MM-dd"));
+
+        var created = await client.PostAsJsonAsync("/api/lists", new { name = "Books", icon = "📚", showInBacklog = false });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var list = (await created.Content.ReadFromJsonAsync<ListDto>(Json))!;
+
+        (await client.PostAsJsonAsync("/api/tasks/quick", new { text = "Dune", listId = list.Id })).EnsureSuccessStatusCode();
+        Assert.Empty((await client.GetFromJsonAsync<List<ListTask>>("/api/tasks", Json))!); // hidden from the backlog
+
+        var detail = (await client.GetFromJsonAsync<ListDetail>($"/api/lists/{list.Id}", Json))!;
+        Assert.Equal("Dune", Assert.Single(detail.Open).Title);
+        Assert.Equal(("Books", 1), (detail.List.Name, detail.List.OpenCount));
+
+        var deleted = await client.DeleteAsync($"/api/lists/{list.Id}?deleteTasks=false");
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        var backlog = (await client.GetFromJsonAsync<List<ListTask>>("/api/tasks", Json))!;
+        Assert.Null(Assert.Single(backlog).List);
+    }
     /// <summary>A client signed in as a brand-new user (the client keeps the auth cookie).</summary>
     private async Task<HttpClient> Client(string localDate)
     {

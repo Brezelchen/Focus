@@ -28,6 +28,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/habits/habits-page').then((m) => m.HabitsPage),
       },
       {
+        path: 'lists/:id',
+        title: 'List · Focus',
+        loadComponent: () => import('./features/lists/list-page').then((m) => m.ListPage),
+      },
+      {
         path: 'focus',
         title: 'Focus mode · Focus',
         loadComponent: () => import('./features/focus-mode/focus-page').then((m) => m.FocusPage),

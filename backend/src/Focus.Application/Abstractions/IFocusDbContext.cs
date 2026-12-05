@@ -9,6 +9,7 @@ public interface IFocusDbContext
     DbSet<TaskItem> Tasks { get; }
     DbSet<TaskTemplate> Templates { get; }
     DbSet<Tag> Tags { get; }
+    DbSet<TaskList> Lists { get; }
     DbSet<DayPlanEntry> DayPlanEntries { get; }
     DbSet<FocusSession> FocusSessions { get; }
     DbSet<FocusSessionTask> FocusSessionTasks { get; }

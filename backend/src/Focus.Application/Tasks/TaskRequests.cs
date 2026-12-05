@@ -10,9 +10,11 @@ public sealed record CreateTaskRequest(
     int? TagId = null,
     DateOnly? PlannedDate = null,
     DateOnly? DueDate = null,
-    IReadOnlyList<string>? Subtasks = null);
+    IReadOnlyList<string>? Subtasks = null,
+    int? ListId = null);
 
-public sealed record QuickAddRequest(string Text, DateOnly? PlannedDate = null);
+/// <param name="ListId">The custom list the new task belongs to, if any.</param>
+public sealed record QuickAddRequest(string Text, DateOnly? PlannedDate = null, int? ListId = null);
 
 /// <summary>
 /// Full replacement of the user-editable fields. <see cref="Subtasks"/> replaces the checklist in the given order
@@ -26,7 +28,8 @@ public sealed record UpdateTaskRequest(
     Priority Priority,
     int? TagId,
     DateOnly? DueDate = null,
-    IReadOnlyList<SubtaskInput>? Subtasks = null);
+    IReadOnlyList<SubtaskInput>? Subtasks = null,
+    int? ListId = null);
 
 public sealed record SubtaskInput(int? Id, string Title, bool IsDone = false);
 

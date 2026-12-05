@@ -1,14 +1,18 @@
+import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from './core/auth.service';
+import { ListStore } from './core/list.store';
+import { TaskList } from './core/models';
 import { PetService } from './core/pet.service';
 import { PlannerStore } from './core/planner.store';
 import { PwaService } from './core/pwa.service';
 import { ThemeService } from './core/theme.service';
 import { ToastService } from './core/toast.service';
 import { CommandPaletteService } from './features/command-palette/command-palette.service';
+import { ListDialogs } from './features/lists/list-dialogs';
 import { AccountMenu } from './shared/account-menu';
 import { ThemePicker } from './shared/theme-picker';
 
@@ -22,7 +26,7 @@ const AUTH_NOTICES: Record<string, { text: string; kind: 'success' | 'error' }> 
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AccountMenu, ThemePicker],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, CdkDropList, CdkDrag, AccountMenu, ThemePicker],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +40,8 @@ export class App {
   protected readonly pwa = inject(PwaService);
   protected readonly palette = inject(CommandPaletteService);
   protected readonly auth = inject(AuthService);
+  protected readonly lists = inject(ListStore);
+  protected readonly listDialogs = inject(ListDialogs);
   /** "⌘K" on Apple devices, "Ctrl+K" elsewhere. */
   protected readonly paletteKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
   private readonly router = inject(Router);
@@ -92,6 +98,10 @@ export class App {
       if (online && !wasOnline && untracked(this.auth.signedIn)) untracked(() => void this.store.init());
       wasOnline = online;
     });
+  }
+
+  protected moveList(event: CdkDragDrop<TaskList[]>): void {
+    if (event.previousIndex !== event.currentIndex) void this.lists.move(event.previousIndex, event.currentIndex);
   }
 
   protected onKey(e: KeyboardEvent): void {

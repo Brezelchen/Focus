@@ -1,16 +1,17 @@
 using Focus.Application.Abstractions;
 using Focus.Application.Common;
+using Focus.Application.Lists;
 using Focus.Application.Tags;
 using Focus.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Focus.Application.Tasks;
 
-public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tags)
+public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tags, ListService lists)
 {
     public async Task<IReadOnlyList<TaskDto>> GetBacklogAsync(int? tagId, string? search, CancellationToken ct = default)
     {
-        var query = db.Tasks.AsNoTracking().Where(t => t.PlannedDate == null && t.Status == TaskItemStatus.Open);
+        var query = InBacklog(db.Tasks.AsNoTracking().Where(t => t.PlannedDate == null && t.Status == TaskItemStatus.Open));
         if (tagId is not null) query = query.Where(t => t.TagId == tagId);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -34,6 +35,7 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
             EstimateMinutes = Guard.Estimate(request.EstimateMinutes),
             Priority = request.Priority,
             TagId = await tags.EnsureExistsAsync(request.TagId, ct),
+            ListId = await lists.EnsureExistsAsync(request.ListId, ct),
             DueDate = request.DueDate,
             Subtasks = NewSubtasks(Guard.Checklist(request.Subtasks)),
         };
@@ -55,6 +57,7 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
             Priority = parsed.Priority ?? Priority.Normal,
             DueDate = parsed.DueDate,
             TagId = parsed.TagName is null ? null : (await tags.GetOrCreateByNameAsync(parsed.TagName, ct)).Id,
+            ListId = await lists.EnsureExistsAsync(request.ListId, ct),
         };
         await AddAsync(task, request.PlannedDate, ct);
         return await GetAsync(task.Id, ct);
@@ -83,6 +86,7 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
         task.EstimateMinutes = Guard.Estimate(request.EstimateMinutes);
         task.Priority = request.Priority;
         task.TagId = await tags.EnsureExistsAsync(request.TagId, ct);
+        task.ListId = await lists.EnsureExistsAsync(request.ListId, ct);
         task.DueDate = request.DueDate;
         task.UpdatedAt = clock.UtcNow;
         if (request.Subtasks is { } subtasks) await ReplaceSubtasksAsync(task, subtasks, ct);
@@ -240,15 +244,23 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
             task.PlannedDate = date;
         }
 
-        var siblings = await db.Tasks
-            .Where(t => t.PlannedDate == date && t.Status == TaskItemStatus.Open && t.Id != task.Id)
-            .OrderBy(t => t.SortOrder).ThenBy(t => t.Id)
-            .ToListAsync(ct);
+        var query = db.Tasks.Where(t => t.PlannedDate == date && t.Status == TaskItemStatus.Open && t.Id != task.Id);
+        if (date is null)
+        {
+            // The index counts among the tasks shown together: the backlog, or the list page of a list hidden from it.
+            var hiddenList = task.ListId is { } listId && await db.Lists.AnyAsync(l => l.Id == listId && !l.ShowInBacklog, ct);
+            query = hiddenList ? query.Where(t => t.ListId == task.ListId) : InBacklog(query);
+        }
+        var siblings = await query.OrderBy(t => t.SortOrder).ThenBy(t => t.Id).ToListAsync(ct);
 
         siblings.Insert(Math.Clamp(index, 0, siblings.Count), task);
         for (var i = 0; i < siblings.Count; i++) siblings[i].SortOrder = i;
         task.UpdatedAt = now;
     }
+
+    /// <summary>Leaves out tasks of lists that are hidden from the backlog.</summary>
+    private static IQueryable<TaskItem> InBacklog(IQueryable<TaskItem> query) =>
+        query.Where(t => t.List == null || t.List.ShowInBacklog);
 
     internal async Task<TaskItem> LoadAsync(int id, CancellationToken ct) =>
         await db.Tasks.Include(t => t.PlanEntries).FirstOrDefaultAsync(t => t.Id == id, ct)

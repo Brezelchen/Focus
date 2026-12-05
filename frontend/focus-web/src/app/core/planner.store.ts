@@ -30,6 +30,8 @@ export class PlannerStore {
   readonly ritual = signal<RolloverResult | null>(null);
   readonly loaded = signal(false);
   readonly offline = signal(false);
+  /** Goes up after every re-sync with the server, so other views (custom lists) can reload what they show. */
+  readonly version = signal(0);
   /** Set to ask the reflection card on Today to open and focus (e.g. from the command palette); the card clears it. */
   readonly reflectRequested = signal(false);
 
@@ -104,7 +106,11 @@ export class PlannerStore {
   }
 
   async refresh(): Promise<void> {
-    await Promise.all([this.loadDay(), this.loadBacklog()]);
+    try {
+      await Promise.all([this.loadDay(), this.loadBacklog()]);
+    } finally {
+      this.version.update((n) => n + 1);
+    }
   }
 
   async loadDay(): Promise<void> {
@@ -134,14 +140,15 @@ export class PlannerStore {
 
   // ---- Task actions -------------------------------------------------------------------------
 
-  async quickAdd(text: string, target: 'day' | 'backlog'): Promise<Task | null> {
+  /** Adds a task from quick-add text to the selected day or the backlog, optionally into a custom list. */
+  async quickAdd(text: string, target: 'day' | 'backlog', listId: number | null = null): Promise<Task | null> {
     const { errors } = parseQuickAdd(text);
     if (errors.length) {
       this.toast.error(errors[0]);
       return null;
     }
     const date = target === 'day' && !this.isPast() ? this.selectedDate() : null;
-    const task = await this.run(this.api.quickAdd(text, date));
+    const task = await this.run(this.api.quickAdd(text, date, listId));
     if (task) {
       if (task.tag && !this.tags().some((t) => t.id === task.tag!.id)) void this.loadTags();
       await this.refresh();
@@ -157,6 +164,20 @@ export class PlannerStore {
     const date = target === 'day' ? this.selectedDate() : null;
     this.applyLocalMove(task, target, index);
     await this.run(this.api.move(task.id, date, index));
+    await this.refresh();
+  }
+
+  /** Puts a task at the end of today's list, whatever day is open on Today (used from a custom list's page). */
+  async planForToday(task: Task): Promise<void> {
+    if (await this.run(this.api.move(task.id, this.today(), Number.MAX_SAFE_INTEGER))) {
+      this.toast.show(`"${task.title}" is on today's list ☀️`, 'success');
+    }
+    await this.refresh();
+  }
+
+  /** Takes a task off its day; a list task goes back to its list. */
+  async unplan(task: Task): Promise<void> {
+    await this.run(this.api.move(task.id, null, 0));
     await this.refresh();
   }
 

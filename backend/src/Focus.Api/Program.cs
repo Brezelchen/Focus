@@ -64,6 +64,7 @@ api.MapAuthEndpoints()
     .MapTaskEndpoints()
     .MapTemplateEndpoints()
     .MapTagEndpoints()
+    .MapListEndpoints()
     .MapFocusSessionEndpoints()
     .MapStatsEndpoints()
     .MapHabitEndpoints();

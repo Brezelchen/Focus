@@ -342,6 +342,9 @@ namespace Focus.Infrastructure.Persistence.Migrations
                     b.Property<int?>("EstimateMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ListId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
@@ -381,6 +384,8 @@ namespace Focus.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ListId");
+
                     b.HasIndex("TagId");
 
                     b.HasIndex("TemplateId");
@@ -388,6 +393,41 @@ namespace Focus.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "PlannedDate", "Status", "SortOrder");
 
                     b.ToTable("Tasks", (string)null);
+                });
+
+            modelBuilder.Entity("Focus.Domain.Entities.TaskList", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("ShowInBacklog")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SortOrder");
+
+                    b.ToTable("Lists", (string)null);
                 });
 
             modelBuilder.Entity("Focus.Domain.Entities.TaskTemplate", b =>
@@ -605,6 +645,11 @@ namespace Focus.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Focus.Domain.Entities.TaskItem", b =>
                 {
+                    b.HasOne("Focus.Domain.Entities.TaskList", "List")
+                        .WithMany()
+                        .HasForeignKey("ListId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Focus.Domain.Entities.Tag", "Tag")
                         .WithMany()
                         .HasForeignKey("TagId")
@@ -620,9 +665,19 @@ namespace Focus.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade);
 
+                    b.Navigation("List");
+
                     b.Navigation("Tag");
 
                     b.Navigation("Template");
+                });
+
+            modelBuilder.Entity("Focus.Domain.Entities.TaskList", b =>
+                {
+                    b.HasOne("Focus.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Focus.Domain.Entities.TaskTemplate", b =>

@@ -25,6 +25,30 @@
       <a routerLink="/focus" class="focus-link">
         <span class="ico" aria-hidden="true">🎧</span><span class="label">Focus<span class="label-long"> mode</span></span>
       </a>
+
+      <!-- Custom lists (desktop rail only; phones reach them from the backlog tab). -->
+      <div class="lists" role="group" aria-labelledby="lists-title">
+        <span class="lists-title" id="lists-title">Lists</span>
+        <div class="lists-scroll" cdkDropList [cdkDropListData]="lists.lists()" (cdkDropListDropped)="moveList($event)">
+          @for (list of lists.lists(); track list.id) {
+            <a
+              class="list-link"
+              cdkDrag
+              cdkDragLockAxis="y"
+              [routerLink]="['/lists', list.id]"
+              routerLinkActive="active"
+              [title]="list.name + (list.openCount ? ' · ' + list.openCount + ' open' : '')"
+            >
+              <span class="ico" aria-hidden="true">{{ list.icon }}</span>
+              <span class="label">{{ list.name }}</span>
+              @if (list.openCount) {
+                <span class="badge" aria-label="open tasks">{{ list.openCount }}</span>
+              }
+            </a>
+          }
+        </div>
+        <button class="add-list" type="button" (click)="listDialogs.create()" aria-label="New list" title="New list">＋</button>
+      </div>
     </div>
 
     <button

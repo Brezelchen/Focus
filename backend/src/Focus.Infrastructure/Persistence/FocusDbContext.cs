@@ -15,6 +15,7 @@ public sealed class FocusDbContext(DbContextOptions<FocusDbContext> options, ICu
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
     public DbSet<TaskTemplate> Templates => Set<TaskTemplate>();
     public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<TaskList> Lists => Set<TaskList>();
     public DbSet<DayPlanEntry> DayPlanEntries => Set<DayPlanEntry>();
     public DbSet<FocusSession> FocusSessions => Set<FocusSession>();
     public DbSet<FocusSessionTask> FocusSessionTasks => Set<FocusSessionTask>();
@@ -65,6 +66,7 @@ public sealed class FocusDbContext(DbContextOptions<FocusDbContext> options, ICu
         OwnedByUser<TaskItem>(model);
         OwnedByUser<TaskTemplate>(model);
         OwnedByUser<Tag>(model);
+        OwnedByUser<TaskList>(model);
         OwnedByUser<FocusSession>(model);
         OwnedByUser<DayNote>(model);
         OwnedByUser<Habit>(model);
@@ -89,7 +91,17 @@ public sealed class FocusDbContext(DbContextOptions<FocusDbContext> options, ICu
             e.Property(t => t.Notes).HasMaxLength(4000);
             e.HasOne(t => t.Tag).WithMany().HasForeignKey(t => t.TagId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(t => t.Template).WithMany().HasForeignKey(t => t.TemplateId).OnDelete(DeleteBehavior.SetNull);
+            // Deleting a list keeps its tasks (they fall back to the plain backlog) unless the service deletes them first.
+            e.HasOne(t => t.List).WithMany().HasForeignKey(t => t.ListId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(t => new { t.UserId, t.PlannedDate, t.Status, t.SortOrder });
+        });
+
+        model.Entity<TaskList>(e =>
+        {
+            e.ToTable("Lists");
+            e.Property(l => l.Name).HasMaxLength(TaskList.NameMaxLength).IsRequired();
+            e.Property(l => l.Icon).HasMaxLength(16).IsRequired();
+            e.HasIndex(l => new { l.UserId, l.SortOrder });
         });
 
         model.Entity<TaskTemplate>(e =>

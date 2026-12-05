@@ -6,12 +6,14 @@ import { fuzzyScore } from '../../core/fuzzy';
 import { Task } from '../../core/models';
 import { PetService } from '../../core/pet.service';
 import { HabitStore } from '../../core/habit.store';
+import { ListStore } from '../../core/list.store';
 import { progressLabel } from '../../core/habits';
 import { PlannerStore } from '../../core/planner.store';
 import { PwaService } from '../../core/pwa.service';
 import { parseQuickAdd } from '../../core/quick-add';
 import { PALETTES, ThemeService } from '../../core/theme.service';
 import { ToastService } from '../../core/toast.service';
+import { ListDialogs } from '../lists/list-dialogs';
 import { TaskDialogs } from '../today/task-dialogs';
 
 export interface PaletteItem {
@@ -140,6 +142,8 @@ const MAX_TASKS = 8;
 export class CommandPalette {
   private readonly ref = inject(DialogRef);
   private readonly router = inject(Router);
+  private readonly lists = inject(ListStore);
+  private readonly listDialogs = inject(ListDialogs);
   private readonly store = inject(PlannerStore);
   private readonly theme = inject(ThemeService);
   private readonly pet = inject(PetService);
@@ -316,6 +320,15 @@ export class CommandPalette {
       },
       { id: 'habits', icon: '🌱', label: 'Go to Habits', keywords: 'habit tracker month grid routine', run: () => void this.router.navigate(['/habits']) },
       { id: 'stats', icon: '📈', label: 'Go to Stats', keywords: 'progress charts streak heatmap', run: () => void this.router.navigate(['/stats']) },
+      ...this.lists.lists().map((l) => ({
+        id: `list-${l.id}`,
+        icon: l.icon,
+        label: `Go to ${l.name}`,
+        hint: l.openCount ? `${l.openCount} open` : undefined,
+        keywords: 'list custom open',
+        run: () => void this.router.navigate(['/lists', l.id]),
+      })),
+      { id: 'new-list', icon: '📋', label: 'New list…', keywords: 'create custom list collection groceries', run: () => this.listDialogs.create() },
       { id: 'theme', icon: '🌗', label: `Switch to ${themeNext} theme`, keywords: 'dark light mode appearance', run: () => this.theme.cycle() },
       ...PALETTES.filter((p) => p.id !== this.theme.palette()).map((p) => ({
         id: `palette-${p.id}`,

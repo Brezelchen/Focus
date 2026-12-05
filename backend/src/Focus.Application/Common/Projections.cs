@@ -24,7 +24,8 @@ public static class Projections
         t.Subtasks.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).Select(s => new SubtaskDto(s.Id, s.Title, s.IsDone)).ToList(),
         t.Template == null
             ? null
-            : RecurrenceDto.From(t.Template.RepeatFrequency, t.Template.RepeatInterval, t.Template.RepeatWeekdays, t.Template.RepeatMonthDay, t.Template.RepeatStart));
+            : RecurrenceDto.From(t.Template.RepeatFrequency, t.Template.RepeatInterval, t.Template.RepeatWeekdays, t.Template.RepeatMonthDay, t.Template.RepeatStart),
+        t.List == null ? null : new ListRefDto(t.List.Id, t.List.Name, t.List.Icon));
 
     public static readonly Expression<Func<TaskTemplate, TemplateDto>> Template = t => new TemplateDto(
         t.Id,

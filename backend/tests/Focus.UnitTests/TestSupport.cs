@@ -1,6 +1,7 @@
 using Focus.Application.Abstractions;
 using Focus.Application.Days;
 using Focus.Application.Habits;
+using Focus.Application.Lists;
 using Focus.Application.Stats;
 using Focus.Application.Tags;
 using Focus.Application.Tasks;
@@ -43,7 +44,8 @@ public sealed class TestApp : IDisposable
         User.UserId = AddUser("Tester");
 
         Tags = new TagService(Db);
-        Tasks = new TaskService(Db, Clock, Tags);
+        Lists = new ListService(Db, Clock);
+        Tasks = new TaskService(Db, Clock, Tags, Lists);
         Recurrence = new RecurrenceService(Db, Clock, Tasks);
         Days = new DayService(Db, Clock, Recurrence);
         Templates = new TemplateService(Db, Clock, Tags, Tasks, Recurrence);
@@ -55,6 +57,7 @@ public sealed class TestApp : IDisposable
     public FakeCurrentUser User { get; } = new();
     public FocusDbContext Db { get; }
     public TagService Tags { get; }
+    public ListService Lists { get; }
     public TaskService Tasks { get; }
     public DayService Days { get; }
     public TemplateService Templates { get; }

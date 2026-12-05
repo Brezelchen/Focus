@@ -23,7 +23,11 @@ public sealed record TaskDto(
     DateTime? CompletedAt,
     int PostponedCount,
     IReadOnlyList<SubtaskDto> Subtasks,
-    RecurrenceDto? Repeat);
+    RecurrenceDto? Repeat,
+    ListRefDto? List = null);
+
+/// <summary>The custom list a task belongs to, as shown on the task.</summary>
+public sealed record ListRefDto(int Id, string Name, string Icon);
 
 public sealed record SubtaskDto(int Id, string Title, bool IsDone);
 
