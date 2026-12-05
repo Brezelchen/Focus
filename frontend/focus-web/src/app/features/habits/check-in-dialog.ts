@@ -33,7 +33,7 @@ export interface CheckInResult {
       } @else if (data.habit.target !== null) {
         <div class="stepper" [class.off]="skipped()">
           <button type="button" class="icon-btn big" (click)="add(-1)" aria-label="One less" [disabled]="skipped() || count() === 0">−</button>
-          <input class="input num" type="number" min="0" max="9999" [value]="count()" (input)="setCount($event)" aria-label="Count" [disabled]="skipped()" cdkFocusInitial />
+          <input class="input num" type="number" min="0" max="9999" [value]="count()" (input)="setCount($event)" (focus)="selectAll($event)" aria-label="Count" [disabled]="skipped()" cdkFocusInitial />
           <button type="button" class="icon-btn big" (click)="add(1)" aria-label="One more" [disabled]="skipped()">+</button>
         </div>
         <p class="progress" [class.met]="met()" [class.over]="over()">{{ label() }} {{ met() ? '✓' : '' }}</p>
@@ -41,6 +41,12 @@ export interface CheckInResult {
           <label class="tick">
             <input type="checkbox" [checked]="confirmed()" (change)="confirmed.set(!confirmed())" [disabled]="skipped()" />
             ✋ Stayed within the limit
+          </label>
+        } @else {
+          <!-- Shortcut for days you don't want to count: fills in the goal. -->
+          <label class="tick">
+            <input type="checkbox" [checked]="met()" (change)="toggleGoal()" [disabled]="skipped()" />
+            🎯 Reached the goal
           </label>
         }
       } @else {
@@ -52,7 +58,10 @@ export interface CheckInResult {
 
       <label class="tick rest">
         <input type="checkbox" [checked]="skipped()" (change)="skipped.set(!skipped())" />
-        😴 Rest day <small class="muted">(sick, travelling… keeps your streak)</small>
+        <span class="rest-text">
+          😴 Rest day
+          <small class="muted">Sick, travelling… keeps your streak</small>
+        </span>
       </label>
 
       <div class="actions">
@@ -74,7 +83,14 @@ export interface CheckInResult {
     .progress.over { color: var(--danger); }
     .tick { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 8px 0; cursor: pointer; }
     .tick input { width: 18px; height: 18px; accent-color: var(--accent-2); }
-    .rest small { font-weight: 500; }
+    /* Label and hint stacked, so the hint doesn't squeeze "Rest day" onto two lines. */
+    .rest { align-items: flex-start; margin-top: 12px; }
+    .rest input { margin-top: 2px; flex: none; }
+    .rest-text { display: flex; flex-direction: column; gap: 2px; }
+    .rest small { font-size: 12px; font-weight: 500; }
+    /* The − / + buttons already step the count; hide the browser's own spinner. */
+    .num { appearance: textfield; -moz-appearance: textfield; }
+    .num::-webkit-inner-spin-button, .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   `,
 })
@@ -83,21 +99,45 @@ export class CheckInDialog {
   protected readonly ref = inject<DialogRef<CheckInResult>>(DialogRef);
 
   protected readonly when = longDate(this.data.date);
-  protected readonly count = signal(this.data.count);
-  protected readonly skipped = signal(this.data.skipped);
   protected readonly limit = isLimit(this.data.habit);
-  protected readonly confirmed = signal(this.data.confirmed);
+  /** Counted goals start filled in on an empty day, so "Reached the goal" is ticked by default. */
+  protected readonly count = signal(
+    !this.limit && !this.data.habit.countsFocusMinutes && this.data.habit.target !== null && this.data.count === 0 && !this.data.skipped
+      ? this.data.habit.target
+      : this.data.count,
+  );
+  protected readonly skipped = signal(this.data.skipped);
+  /** Limits start ticked on an empty day: nothing logged usually means you stayed within it. */
+  protected readonly confirmed = signal(
+    this.data.confirmed || (this.limit && this.data.count === 0 && !this.data.skipped),
+  );
   protected readonly label = computed(() => progressLabel(this.data.habit, this.count()));
   protected readonly met = computed(() => meets(this.data.habit, this.count(), this.confirmed()));
   protected readonly over = computed(() => isOverLimit(this.data.habit, this.count()));
 
   protected add(delta: number): void {
-    this.count.set(Math.max(0, Math.min(9999, this.count() + delta)));
+    this.changeCount(Math.max(0, Math.min(9999, this.count() + delta)));
   }
 
   protected setCount(e: Event): void {
     const n = Math.round(Number((e.target as HTMLInputElement).value));
-    if (n >= 0 && n <= 9999) this.count.set(n);
+    if (n >= 0 && n <= 9999) this.changeCount(n);
+  }
+
+  /** Typing replaces the prefilled number instead of appending to it. */
+  protected selectAll(e: Event): void {
+    (e.target as HTMLInputElement).select();
+  }
+
+  /** Ticking sets the count to the goal; unticking clears it. */
+  protected toggleGoal(): void {
+    this.changeCount(this.met() ? 0 : (this.data.habit.target ?? 1));
+  }
+
+  /** Logging an amount un-ticks the limit confirmation; back to 0 ticks it again. */
+  private changeCount(n: number): void {
+    this.count.set(n);
+    if (this.limit) this.confirmed.set(n === 0);
   }
 
   protected save(): void {
