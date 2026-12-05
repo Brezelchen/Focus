@@ -206,13 +206,18 @@ export class StatsPage {
     effect(() => void this.loadRange(this.range()));
   }
 
+  private rangeRequest = 0;
+
   private async loadRange(range: Range): Promise<void> {
+    const request = ++this.rangeRequest;
     const to = todayIso();
     try {
-      this.summary.set(await firstValueFrom(this.api.statsSummary(addDays(to, -(range - 1)), to)));
+      const summary = await firstValueFrom(this.api.statsSummary(addDays(to, -(range - 1)), to));
+      if (request !== this.rangeRequest) return; // switched range meanwhile: a slower, older answer must not win
+      this.summary.set(summary);
       this.error.set(null);
     } catch (err) {
-      this.error.set(errorMessage(err));
+      if (request === this.rangeRequest) this.error.set(errorMessage(err));
     }
   }
 

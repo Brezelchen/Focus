@@ -16,6 +16,8 @@ export interface TaskEditorData {
 }
 
 const ESTIMATES = [5, 15, 25, 30, 45, 60, 90, 120];
+/** The server's limit; the field allows more so shorthand like `#tag ~30m` fits before it moves out. */
+const TITLE_MAX = 200;
 
 /** A checklist row while editing. `id` is null for rows added in this dialog; `key` tracks rows in the list. */
 interface ChecklistRow {
@@ -383,8 +385,16 @@ export class TaskEditor {
     if (tag) this.tagId.set(tag.id);
   }
 
+  /** The shorthand run in progress (the title's blur), so Save waits for a new #tag it is still creating. */
+  private shorthand: Promise<boolean> = Promise.resolve(true);
+
   /** Moves `#tag ~30m !high @fri` tokens out of the title into the matching fields. */
-  protected async applyShorthand(report = true): Promise<boolean> {
+  protected applyShorthand(report = true): Promise<boolean> {
+    this.shorthand = this.shorthand.then(() => this.applyShorthandNow(report));
+    return this.shorthand;
+  }
+
+  private async applyShorthandNow(report: boolean): Promise<boolean> {
     const parsed = parseQuickAdd(this.title(), undefined, this.data.kind === 'task');
     if (parsed.errors.length) {
       // Leave the title as typed so it can be fixed. Only Save reports it (blur also fires on Cancel).
@@ -411,11 +421,15 @@ export class TaskEditor {
   protected async save(): Promise<void> {
     if (!(await this.applyShorthand())) return;
     if (!this.title().trim()) return;
+    if (this.title().trim().length > TITLE_MAX) {
+      this.toast.error(`Keep the title to ${TITLE_MAX} characters.`);
+      return;
+    }
     if (!this.applyCustomEstimate()) return; // a custom time typed without pressing Enter still counts
     this.addRow(); // a step typed but not yet added with Enter still counts
     const rows = this.checklist().filter((r) => r.title.trim());
     this.ref.close({
-      title: this.title().trim().slice(0, 200),
+      title: this.title().trim(),
       notes: this.notes().trim() || null,
       estimateMinutes: this.estimate(),
       priority: this.priority(),

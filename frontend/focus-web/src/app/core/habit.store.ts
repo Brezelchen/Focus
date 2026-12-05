@@ -3,7 +3,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from './api';
 import { CelebrateService } from './celebrate.service';
 import { addDays } from './dates';
-import { meets, nextCount } from './habits';
+import { isLimit, meets, nextCount, rememberConfirmation } from './habits';
 import { HabitDay, HabitDayItem, IsoDate } from './models';
 import { PlannerStore } from './planner.store';
 import { ToastService } from './toast.service';
@@ -106,6 +106,7 @@ export class HabitStore {
     this.replace(date, optimistic);
     if (optimistic.done && !item.done) this.celebrate.taskDone(origin);
 
+    if (confirmed !== undefined && !skipped && isLimit(item.habit)) rememberConfirmation(item.habit.id, date, confirmed);
     const saved = await this.run(this.api.checkIn(item.habit.id, date, skipped ? 0 : count, skipped, confirmed));
     if (!saved) {
       this.replace(date, item);

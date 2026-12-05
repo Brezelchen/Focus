@@ -165,8 +165,7 @@ export class ListPage {
     const listId = this.listId();
     if (!text || listId === null || this.adding()) return;
     this.adding.set(true);
-    const created = await this.store.quickAdd(text, 'backlog', listId);
-    this.adding.set(false);
+    const created = await this.store.quickAdd(text, 'backlog', listId).finally(() => this.adding.set(false));
     if (created) this.text.set('');
   }
 

@@ -1,7 +1,7 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { longDate } from '../../core/dates';
-import { formatAmount, isLimit, isOverLimit, meets, parseAmount, progressLabel, roundAmount } from '../../core/habits';
+import { confirmationTakenBack, formatAmount, isLimit, isOverLimit, meets, parseAmount, progressLabel, rememberConfirmation, roundAmount } from '../../core/habits';
 import { Habit, IsoDate } from '../../core/models';
 
 export interface CheckInData {
@@ -110,7 +110,8 @@ export class CheckInDialog {
   protected readonly skipped = signal(this.data.skipped);
   /** Limits start ticked on an empty day: nothing logged usually means you stayed within it. */
   protected readonly confirmed = signal(
-    this.data.confirmed || (this.limit && this.data.count === 0 && !this.data.skipped),
+    this.data.confirmed ||
+      (this.limit && this.data.count === 0 && !this.data.skipped && !confirmationTakenBack(this.data.habit.id, this.data.date)),
   );
   protected readonly label = computed(() => progressLabel(this.data.habit, this.count()));
   protected readonly met = computed(() => meets(this.data.habit, this.count(), this.confirmed()));
@@ -150,6 +151,7 @@ export class CheckInDialog {
   }
 
   protected save(): void {
+    if (this.limit && !this.skipped()) rememberConfirmation(this.data.habit.id, this.data.date, this.confirmed());
     this.ref.close({
       count: this.skipped() || this.data.habit.countsFocusMinutes ? 0 : this.count(),
       skipped: this.skipped(),

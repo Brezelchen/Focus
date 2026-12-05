@@ -118,5 +118,36 @@ export function markMonthReviewDone(month: IsoDate): void {
   }
 }
 
+const TAKEN_BACK_KEY = 'focus.limitTakenBack';
+const TAKEN_BACK_MAX = 100;
+
+/**
+ * Remembers on this device whether a limit day's confirmation was taken back ("Not done yet", Reset).
+ * The server stores such a day like one never touched, and the check-in dialog ticks untouched days.
+ */
+export function rememberConfirmation(habitId: number, date: IsoDate, confirmed: boolean): void {
+  const key = `${habitId}:${date}`;
+  const keys = takenBack().filter((k) => k !== key);
+  if (!confirmed) keys.push(key);
+  try {
+    localStorage.setItem(TAKEN_BACK_KEY, JSON.stringify(keys.slice(-TAKEN_BACK_MAX)));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function confirmationTakenBack(habitId: number, date: IsoDate): boolean {
+  return takenBack().includes(`${habitId}:${date}`);
+}
+
+function takenBack(): string[] {
+  try {
+    const keys: unknown = JSON.parse(localStorage.getItem(TAKEN_BACK_KEY) ?? '[]');
+    return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Emoji choices for a month's intention (month review and the Habits page). */
 export const INTENTION_EMOJIS = ['🌙', '🌱', '🔥', '🧘', '💪', '📚', '🌊', '☀️', '🎯', '💛'];

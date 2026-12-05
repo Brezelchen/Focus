@@ -97,7 +97,10 @@ export class AuthService {
   sessionEnded(): void {
     if (!this.user()) return;
     this.forget();
-    void this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
+    // A full reload, like logout: the stores keep the old account's habits, recap and focus picks in memory,
+    // and whoever signs in next must not see them.
+    const url = this.router.url;
+    location.assign(url === '/' ? '/login' : `/login?returnUrl=${encodeURIComponent(url)}`);
   }
 
   private setUser(user: User): User {

@@ -65,7 +65,9 @@ export class FocusPage {
   private readonly now = signal(Date.now());
   private endsAt = 0;
   private readonly pausedRemaining = signal(0);
-  private sessionId: number | null = null;
+  /** The running session's server id, once startSession answers (null if it failed). Awaited before finishing,
+   *  so ending right after Start still closes the session on the server. */
+  private session: Promise<number | null> = Promise.resolve(null);
   private sessionTaskTitles = new Map<number, string>();
   private readonly completedIds = signal(new Set<number>());
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -129,9 +131,12 @@ export class FocusPage {
     inject(DestroyRef).onDestroy(() => {
       this.document.removeEventListener('fullscreenchange', onFullscreen);
       this.document.removeEventListener('visibilitychange', onVisibility);
-      if (this.active() && this.sessionId !== null) {
+      if (this.active()) {
         // Leaving mid-session counts as ending early.
-        this.api.finishSession(this.sessionId, 'endedEarly', this.focusedSeconds()).subscribe({ error: () => undefined });
+        const seconds = this.focusedSeconds();
+        void this.session.then((id) => {
+          if (id !== null) this.api.finishSession(id, 'endedEarly', seconds).subscribe({ error: () => undefined });
+        });
       }
       this.stopTicker();
       this.ambience.stop();
@@ -166,13 +171,18 @@ export class FocusPage {
     this.startTicker();
     void this.lockScreen();
 
-    const tasks = await this.store.prepareFocusTasks();
-    this.sessionTaskTitles = new Map(tasks.map((t) => [t.id, t.title]));
+    this.session = this.startSession();
+    await this.session;
+  }
+
+  private async startSession(): Promise<number | null> {
     try {
+      const tasks = await this.store.prepareFocusTasks();
+      this.sessionTaskTitles = new Map(tasks.map((t) => [t.id, t.title]));
       const session = await firstValueFrom(this.api.startSession(tasks.map((t) => t.id), this.minutes()));
-      this.sessionId = session.id;
+      return session.id;
     } catch {
-      this.sessionId = null; // the timer still works; this session just won't show in the stats
+      return null; // the timer still works; this session just won't show in the stats
     }
   }
 
@@ -214,9 +224,10 @@ export class FocusPage {
       this.celebrateService.big();
     }
 
-    if (this.sessionId !== null) {
-      const id = this.sessionId;
-      this.sessionId = null;
+    const pending = this.session;
+    this.session = Promise.resolve(null);
+    const id = await pending;
+    if (id !== null) {
       await firstValueFrom(this.api.finishSession(id, status, focusedSeconds)).catch(() => undefined);
     }
   }

@@ -125,7 +125,10 @@ export class HabitsPage {
 
   // ---- Loading ------------------------------------------------------------------------------
 
+  private loadRequest = 0;
+
   protected async load(): Promise<void> {
+    const request = ++this.loadRequest;
     const month = this.month();
     this.today.set(todayIso());
     try {
@@ -134,7 +137,8 @@ export class HabitsPage {
         firstValueFrom(this.api.habitMonth(month)),
         firstValueFrom(this.api.habits(addMonths(month, -1))),
       ]);
-      if (month !== this.month()) return; // the user moved on
+      // The user moved on, or a newer load (after a later check-in) started: this answer may predate that write.
+      if (month !== this.month() || request !== this.loadRequest) return;
       const firstGrid = this.grid()?.month !== grid.month;
       this.habits.set(habits);
       this.grid.set(grid);
@@ -359,9 +363,14 @@ export class HabitsPage {
 
   protected async saveNote(word: string, emoji: string | null): Promise<void> {
     this.editingNote.set(false);
-    const note = await this.run(this.api.saveHabitMonthNote(this.month(), word.trim() || null, emoji), true);
-    this.grid.update((g) => (g ? { ...g, note } : g));
-    void this.habitStore.refresh();
+    try {
+      // A 204 (intention cleared) gives null; a failed save keeps the intention that was there.
+      const note = await firstValueFrom(this.api.saveHabitMonthNote(this.month(), word.trim() || null, emoji), { defaultValue: null });
+      this.grid.update((g) => (g ? { ...g, note } : g));
+      void this.habitStore.refresh();
+    } catch (err) {
+      this.toast.error(errorMessage(err));
+    }
   }
 
   protected finishReview(): void {
@@ -374,10 +383,10 @@ export class HabitsPage {
     return (e.target as HTMLInputElement).value;
   }
 
-  private async run<T>(request: Observable<T>, allowNull = false): Promise<T | null> {
+  private async run<T>(request: Observable<T>): Promise<T | null> {
     try {
       const result = await firstValueFrom(request, { defaultValue: null as T });
-      return allowNull ? result : (result ?? (true as T));
+      return result ?? (true as T);
     } catch (err) {
       this.toast.error(errorMessage(err));
       return null;

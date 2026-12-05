@@ -182,8 +182,7 @@ export class TodayPage {
     const text = this.quickText().trim();
     if (!text || this.adding()) return;
     this.adding.set(true);
-    const created = await this.store.quickAdd(text, this.store.isPast() ? 'backlog' : target);
-    this.adding.set(false);
+    const created = await this.store.quickAdd(text, this.store.isPast() ? 'backlog' : target).finally(() => this.adding.set(false));
     if (created) this.quickText.set('');
   }
 
@@ -195,8 +194,7 @@ export class TodayPage {
     const text = this.backlogText().trim();
     if (!text || this.adding()) return;
     this.adding.set(true);
-    const created = await this.store.quickAdd(text, 'backlog');
-    this.adding.set(false);
+    const created = await this.store.quickAdd(text, 'backlog').finally(() => this.adding.set(false));
     if (created) this.backlogText.set('');
   }
 
@@ -214,7 +212,7 @@ export class TodayPage {
     const sameList = event.previousContainer === event.container;
     if (sameList && event.previousIndex === event.currentIndex) return;
 
-    // Indexes from a filtered backlog view don't map to the real list; append instead.
+    // Indexes from a filtered backlog view don't map to the real list; put it at the top instead.
     const index = target === 'backlog' && this.backlogFiltered() ? 0 : event.currentIndex;
     void this.store.move(item.task, target, index);
   }

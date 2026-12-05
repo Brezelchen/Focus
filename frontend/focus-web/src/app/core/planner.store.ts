@@ -58,6 +58,7 @@ export class PlannerStore {
   });
 
   private dayRequest = 0;
+  private backlogRequest = 0;
 
   /** App start: send yesterday's leftovers back to the backlog, then load everything. */
   async init(): Promise<void> {
@@ -127,7 +128,9 @@ export class PlannerStore {
   }
 
   async loadBacklog(): Promise<void> {
-    this.backlog.set(await firstValueFrom(this.api.backlog()));
+    const request = ++this.backlogRequest;
+    const backlog = await firstValueFrom(this.api.backlog());
+    if (request === this.backlogRequest) this.backlog.set(backlog); // a slower, older response must not win
   }
 
   async loadTemplates(): Promise<void> {
@@ -151,7 +154,8 @@ export class PlannerStore {
     const task = await this.run(this.api.quickAdd(text, date, listId));
     if (task) {
       if (task.tag && !this.tags().some((t) => t.id === task.tag!.id)) void this.loadTags();
-      await this.refresh();
+      // The task was added; if only the re-sync fails (flaky network), the offline banner says so.
+      await this.refresh().catch(() => undefined);
     }
     return task;
   }

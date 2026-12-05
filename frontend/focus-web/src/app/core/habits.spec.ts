@@ -1,4 +1,4 @@
-import { addMonths, fillRatio, isOverLimit, meets, monthLabel, monthOf, nextCount, orderForNow, parseAmount, progressLabel, roundAmount } from './habits';
+import { addMonths, confirmationTakenBack, fillRatio, isOverLimit, meets, monthLabel, monthOf, nextCount, orderForNow, parseAmount, progressLabel, rememberConfirmation, roundAmount } from './habits';
 import { Habit, HabitDayItem } from './models';
 
 function habit(patch: Partial<Habit> = {}): Habit {
@@ -91,5 +91,17 @@ describe('fractional amounts', () => {
     expect(meets(water, 1.5)).toBe(true);
     expect(meets(water, 1.49)).toBe(false);
     expect(nextCount(item(water, 0.5))).toBe(1.5);
+  });
+});
+describe('taken-back limit confirmations', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('remembers a day whose confirmation was taken back, until it is confirmed again', () => {
+    expect(confirmationTakenBack(7, '2026-12-05')).toBe(false);
+    rememberConfirmation(7, '2026-12-05', false);
+    expect(confirmationTakenBack(7, '2026-12-05')).toBe(true);
+    expect(confirmationTakenBack(7, '2026-12-04')).toBe(false);
+    rememberConfirmation(7, '2026-12-05', true);
+    expect(confirmationTakenBack(7, '2026-12-05')).toBe(false);
   });
 });

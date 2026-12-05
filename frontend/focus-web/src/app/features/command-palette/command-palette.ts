@@ -276,8 +276,18 @@ export class CommandPalette {
     this.input().nativeElement.focus();
   }
 
+  /** Set while an action runs, so a second Enter or click doesn't send it twice. */
+  private running = false;
+
   protected async runItem(item: PaletteItem): Promise<void> {
-    const result = await item.run();
+    if (this.running) return;
+    this.running = true;
+    let result: Awaited<ReturnType<PaletteItem['run']>>;
+    try {
+      result = await item.run();
+    } finally {
+      this.running = false;
+    }
     if (result === 'stay') {
       this.query.set('');
       this.active.set(0);
