@@ -193,7 +193,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         var existing = await db.Habits.Where(h => h.Month == to).ToListAsync(ct);
         var titles = existing.Select(h => h.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var order = existing.Select(h => h.SortOrder).DefaultIfEmpty(-1).Max() + 1;
-        var start = LaterOf(to, clock.Today);
+        var start = MonthHabitStart(to);
 
         foreach (var h in source.Where(h => titles.Add(h.Title)))
         {
@@ -406,7 +406,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         habit.CountsFocusMinutes = request.CountsFocusMinutes;
 
         // A month habit starts with its month at the earliest; a base habit today (unless told otherwise).
-        var defaultStart = habit.Month is { } m ? LaterOf(m, clock.Today) : clock.Today;
+        var defaultStart = habit.Month is { } m ? MonthHabitStart(m) : clock.Today;
         if (habit.Id != 0 && request.Repeat?.StartDate is null) defaultStart = habit.RepeatStart;
         var rule = RecurrenceRules.Normalize(request.Repeat ?? new RecurrenceInput(RepeatFrequency.Daily), defaultStart);
         habit.RepeatFrequency = rule.Frequency;
@@ -429,6 +429,16 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
     internal static DateOnly FirstOfMonth(DateOnly d) => new(d.Year, d.Month, 1);
 
     private static DateOnly LaterOf(DateOnly a, DateOnly b) => a > b ? a : b;
+
+    /// <summary>
+    /// Where a new habit of a month list starts: today in the current month (earlier days aren't missed), the 1st in a
+    /// future month, and the 1st in a past month too: starting today would put it after every day of that month.
+    /// </summary>
+    private DateOnly MonthHabitStart(DateOnly month)
+    {
+        var first = FirstOfMonth(month);
+        return FirstOfMonth(clock.Today) == first ? clock.Today : first;
+    }
 
     private static string? Clean(string? s)
     {

@@ -91,6 +91,22 @@ public sealed class HabitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_habit_for_a_past_month_starts_on_its_first_day()
+    {
+        var lastMonth = new DateOnly(Today.Year, Today.Month, 1).AddMonths(-1);
+        var habit = await _app.Habits.CreateAsync(new SaveHabitRequest("Stretch", Month: lastMonth));
+
+        Assert.Equal(lastMonth, habit.Repeat.StartDate);
+        var row = (await _app.Habits.GetMonthAsync(lastMonth)).Rows.Single();
+        Assert.All(row.Cells, c => Assert.NotEqual(HabitCellState.NotDue, c.State));
+        Assert.True((await Tick(habit, lastMonth.AddDays(3))).Done); // can still be checked off
+
+        // Copying into a past month works the same way.
+        var copied = await _app.Habits.CopyMonthAsync(new CopyMonthRequest(lastMonth, lastMonth.AddMonths(-1)));
+        Assert.Equal(lastMonth.AddMonths(-1), copied.Single().Repeat.StartDate);
+    }
+
+    [Fact]
     public async Task Counts_and_targets_can_be_fractions()
     {
         var water = await Base("Water", target: 1.5);
