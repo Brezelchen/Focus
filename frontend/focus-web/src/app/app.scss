@@ -140,6 +140,92 @@
   }
 }
 
+/* Phones only: the tab that opens the lists sheet. */
+.lists-tab {
+  display: none;
+}
+
+/* ---- Lists sheet (phones) ---- */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 998;
+}
+
+.lists-sheet {
+  position: fixed;
+  z-index: 999;
+  left: 12px;
+  right: 12px;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  max-height: min(60dvh, 480px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-lg, 24px);
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-lift);
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 8px;
+
+  strong {
+    font: 800 17px var(--font-display);
+  }
+}
+
+.sheet-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sheet-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+
+  .ico {
+    font-size: 20px;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .badge {
+    position: static;
+  }
+  &:active,
+  &.active {
+    background: var(--surface-hover);
+  }
+}
+
+.sheet-items .empty {
+  margin: 8px;
+  font-size: 14px;
+}
+
+.new-list {
+  align-self: stretch;
+}
+
 /* ---- Custom lists: a section under the main links that scrolls when there are many ---- */
 .links {
   min-height: 0;
@@ -321,7 +407,30 @@
     display: none;
   }
   .lists {
-    display: none; /* phones open lists from the backlog tab */
+    display: none; /* phones open lists from the Lists tab's sheet */
+  }
+  .lists-tab {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px 2px;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+
+    &.active {
+      color: var(--text);
+      background: var(--surface-strong);
+      box-shadow: var(--shadow);
+    }
   }
   .links {
     flex-direction: row;
@@ -333,7 +442,7 @@
       width: auto;
       padding: 5px 2px;
       gap: 0;
-      font-size: 11px; /* four links + three buttons still fit at 360px wide */
+      font-size: 11px; /* five tabs + three buttons still fit at 360px wide */
 
       &:hover {
         transform: none;

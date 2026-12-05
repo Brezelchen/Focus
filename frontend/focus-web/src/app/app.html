@@ -22,6 +22,17 @@
       <a routerLink="/stats" routerLinkActive="active">
         <span class="ico" aria-hidden="true">📈</span><span class="label">Stats</span>
       </a>
+      <!-- Phones: the lists live in a sheet behind this tab (the rail section below is hidden there). -->
+      <button
+        class="lists-tab"
+        type="button"
+        [class.active]="onListPage() || listsSheet()"
+        (click)="listsSheet.set(!listsSheet())"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="listsSheet()"
+      >
+        <span class="ico" aria-hidden="true">📋</span><span class="label">Lists</span>
+      </button>
       <a routerLink="/focus" class="focus-link">
         <span class="ico" aria-hidden="true">🎧</span><span class="label">Focus<span class="label-long"> mode</span></span>
       </a>
@@ -77,6 +88,30 @@
     <app-theme-picker class="theme-btn" />
     <app-account-menu class="account" />
   </nav>
+
+  @if (listsSheet()) {
+    <div class="sheet-backdrop" (click)="listsSheet.set(false)" aria-hidden="true"></div>
+    <div class="lists-sheet glass" role="dialog" aria-label="Lists" animate.enter="enter-fade-up">
+      <div class="sheet-head">
+        <strong>Lists</strong>
+        <button class="icon-btn" type="button" (click)="listsSheet.set(false)" aria-label="Close">✕</button>
+      </div>
+      <div class="sheet-items">
+        @for (list of lists.lists(); track list.id) {
+          <a class="sheet-link" [routerLink]="['/lists', list.id]" routerLinkActive="active" (click)="listsSheet.set(false)">
+            <span class="ico" aria-hidden="true">{{ list.icon }}</span>
+            <span class="name">{{ list.name }}</span>
+            @if (list.openCount) {
+              <span class="badge" aria-label="open tasks">{{ list.openCount }}</span>
+            }
+          </a>
+        } @empty {
+          <p class="muted empty">No lists yet. Make one for groceries, books to read, gift ideas…</p>
+        }
+      </div>
+      <button class="btn btn-ghost new-list" type="button" (click)="listsSheet.set(false); listDialogs.create()">＋ New list</button>
+    </div>
+  }
 }
 
 <main class="main" [class.immersive]="immersive()" [class.bare]="!immersive() && !showNav()">

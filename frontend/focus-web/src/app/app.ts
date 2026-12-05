@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -62,9 +62,18 @@ export class App {
    * (after the guards asked the server who's signed in) the URL is still empty, which used to flash the nav on /login.
    */
   protected readonly showNav = computed(() => this.auth.signedIn() && !this.immersive() && !this.signInPage());
+  /** Phones: the sheet with the custom lists, opened from the bottom bar. */
+  protected readonly listsSheet = signal(false);
+  protected readonly onListPage = computed(() => this.url().startsWith('/lists/'));
 
   constructor() {
     this.showAuthNotice();
+
+    // Any navigation closes the lists sheet.
+    effect(() => {
+      this.url();
+      untracked(() => this.listsSheet.set(false));
+    });
 
     // Load the planner as soon as someone is signed in (the route guards check the session first).
     let palettePreloaded = false;
@@ -106,6 +115,10 @@ export class App {
 
   protected onKey(e: KeyboardEvent): void {
     if (!this.auth.signedIn()) return;
+    if (e.key === 'Escape' && this.listsSheet()) {
+      this.listsSheet.set(false);
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       this.palette.toggle();
