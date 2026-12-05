@@ -67,10 +67,14 @@ public sealed class TagService(IFocusDbContext db)
         return id;
     }
 
-    private Task<Tag?> FindByNameAsync(string name, CancellationToken ct)
+    /// <summary>
+    /// Case-insensitive lookup. Compared here rather than in SQL: SQLite's lower() only folds A–Z, so "Übung" and
+    /// "übung" would never match there and a second "Übung" would hit the unique index. A user has few tags.
+    /// </summary>
+    private async Task<Tag?> FindByNameAsync(string name, CancellationToken ct)
     {
-        var lower = name.ToLower();
-        return db.Tags.FirstOrDefaultAsync(t => t.Name.ToLower() == lower, ct);
+        var tags = await db.Tags.ToListAsync(ct);
+        return tags.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<string> ColorOrNextAsync(string? color, CancellationToken ct) =>

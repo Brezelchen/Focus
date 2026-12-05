@@ -121,8 +121,9 @@ public sealed class ListService(IFocusDbContext db, IClock clock)
         if (string.IsNullOrEmpty(trimmed)) throw new ValidationException("A list needs a name.");
         if (trimmed.Length > TaskList.NameMaxLength)
             throw new ValidationException($"A list name can be at most {TaskList.NameMaxLength} characters.");
-        var lower = trimmed.ToLower();
-        if (await db.Lists.AnyAsync(l => l.Name.ToLower() == lower && l.Id != id, ct))
+        // Compared here, not in SQL: SQLite's lower() only folds A–Z, so "Ärzte" and "ärzte" wouldn't match there.
+        var names = await db.Lists.Where(l => l.Id != id).Select(l => l.Name).ToListAsync(ct);
+        if (names.Any(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase)))
             throw new ValidationException($"You already have a list named '{trimmed}'.");
         return trimmed;
     }

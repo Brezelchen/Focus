@@ -34,6 +34,22 @@ public sealed class ListTests : IDisposable
     }
 
     [Fact]
+    public async Task Names_with_umlauts_are_matched_ignoring_case()
+    {
+        await _app.Lists.CreateAsync(new SaveListRequest("Ärzte"));
+        await Assert.ThrowsAsync<ValidationException>(() => _app.Lists.CreateAsync(new SaveListRequest("ärzte")));
+        await Assert.ThrowsAsync<ValidationException>(() => _app.Lists.CreateAsync(new SaveListRequest("ÄRZTE")));
+
+        // SQLite's lower() leaves Ü alone; a second "#Übung" used to try to insert the tag again and fail.
+        var first = await Add("Vokabeln #Übung", null);
+        var second = await Add("Grammatik #übung", null);
+        Assert.NotNull(first.Tag);
+        Assert.Equal(first.Tag!.Id, second.Tag!.Id);
+        Assert.Single(await _app.Tags.GetAllAsync());
+        await Assert.ThrowsAsync<ValidationException>(() => _app.Tags.CreateAsync(new Focus.Application.Tags.SaveTagRequest("ÜBUNG")));
+    }
+
+    [Fact]
     public async Task Tasks_of_a_list_show_on_its_page_and_in_the_backlog_unless_hidden()
     {
         var groceries = await _app.Lists.CreateAsync(new SaveListRequest("Groceries"));
