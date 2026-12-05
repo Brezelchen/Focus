@@ -78,6 +78,19 @@ public sealed class HabitTests : IDisposable
     }
 
     [Fact]
+    public async Task A_habit_added_mid_month_does_not_miss_the_days_before()
+    {
+        await _app.Habits.CreateAsync(new SaveHabitRequest("Read", Repeat: new RecurrenceInput(RepeatFrequency.Daily)));
+        await _app.Habits.CreateAsync(new SaveHabitRequest("Stretch", Month: Today, Repeat: new RecurrenceInput(RepeatFrequency.Daily)));
+
+        foreach (var row in (await _app.Habits.GetMonthAsync(Today)).Rows)
+        {
+            Assert.All(row.Cells.Where(c => c.Date < Today), c => Assert.Equal(HabitCellState.NotDue, c.State));
+            Assert.Null(row.Rate); // nothing was due yet: today only counts once it's done
+        }
+    }
+
+    [Fact]
     public async Task Counts_and_targets_can_be_fractions()
     {
         var water = await Base("Water", target: 1.5);
