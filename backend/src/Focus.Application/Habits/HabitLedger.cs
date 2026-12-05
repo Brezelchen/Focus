@@ -9,7 +9,7 @@ namespace Focus.Application.Habits;
 /// <summary>What a habit looked like on one day.</summary>
 /// <param name="Due">The rule matched and the day wasn't skipped.</param>
 /// <param name="Confirmed">For limits: the user confirmed staying within the limit.</param>
-internal readonly record struct HabitDay(bool Scheduled, bool Due, bool Skipped, int Count, bool Confirmed, bool Done);
+internal readonly record struct HabitDay(bool Scheduled, bool Due, bool Skipped, double Count, bool Confirmed, bool Done);
 
 /// <summary>
 /// An in-memory snapshot of habits, their check-ins and daily focus minutes over a date range, so day views,

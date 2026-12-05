@@ -183,8 +183,8 @@ namespace Focus.Infrastructure.Persistence.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int?>("Target")
-                        .HasColumnType("INTEGER");
+                    b.Property<double?>("Target")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("TimeOfDay")
                         .IsRequired()
@@ -219,8 +219,8 @@ namespace Focus.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Confirmed")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("Count")
-                        .HasColumnType("INTEGER");
+                    b.Property<double>("Count")
+                        .HasColumnType("REAL");
 
                     b.Property<DateOnly>("Date")
                         .HasColumnType("TEXT");

@@ -14,7 +14,7 @@ public sealed record HabitDto(
     string Icon,
     DateOnly? Month,
     RecurrenceDto Repeat,
-    int? Target,
+    double? Target,
     string? Unit,
     HabitKind Kind,
     HabitTimeOfDay TimeOfDay,
@@ -36,7 +36,7 @@ public sealed record SaveHabitRequest(
     string? Icon = null,
     DateOnly? Month = null,
     RecurrenceInput? Repeat = null,
-    int? Target = null,
+    double? Target = null,
     string? Unit = null,
     HabitKind Kind = HabitKind.Build,
     HabitTimeOfDay TimeOfDay = HabitTimeOfDay.Anytime,
@@ -44,7 +44,7 @@ public sealed record SaveHabitRequest(
 
 /// <param name="MissedYesterday">Was due yesterday and not done: today is the "never miss twice" day.</param>
 /// <param name="Confirmed">For limits: the day was confirmed as within the limit.</param>
-public sealed record HabitDayItemDto(HabitDto Habit, int Count, bool Skipped, bool Done, bool MissedYesterday, bool Confirmed = false);
+public sealed record HabitDayItemDto(HabitDto Habit, double Count, bool Skipped, bool Done, bool MissedYesterday, bool Confirmed = false);
 
 /// <param name="Items">Habits scheduled that day (skipped ones included), base list first.</param>
 /// <param name="Due">Scheduled and not skipped.</param>
@@ -55,7 +55,7 @@ public sealed record HabitDayDto(DateOnly Date, IReadOnlyList<HabitDayItemDto> I
 /// Limits only: confirm (or un-confirm) that the day stayed within the limit. Null keeps the current value,
 /// so logging one more doesn't undo a confirmation.
 /// </param>
-public sealed record SetCheckInRequest(int Count, bool Skipped = false, bool? Confirmed = null);
+public sealed record SetCheckInRequest(double Count, bool Skipped = false, bool? Confirmed = null);
 
 public enum HabitCellState
 {
@@ -68,10 +68,10 @@ public enum HabitCellState
     Missed = 6,
 }
 
-public sealed record HabitCellDto(DateOnly Date, HabitCellState State, int Count, bool Confirmed = false);
+public sealed record HabitCellDto(DateOnly Date, HabitCellState State, double Count, bool Confirmed = false);
 
 /// <param name="Rate">Done / due over the days of the range up to today; null when nothing was due yet.</param>
-public sealed record HabitRowDto(HabitDto Habit, IReadOnlyList<HabitCellDto> Cells, double? Rate, int CurrentStreak, int BestStreak, int Total);
+public sealed record HabitRowDto(HabitDto Habit, IReadOnlyList<HabitCellDto> Cells, double? Rate, int CurrentStreak, int BestStreak, double Total);
 
 public sealed record HabitMonthDto(DateOnly Month, HabitMonthNoteDto? Note, IReadOnlyList<HabitRowDto> Rows);
 
@@ -93,7 +93,11 @@ public sealed record CopyMonthRequest(DateOnly From, DateOnly To, IReadOnlyList<
 /// </summary>
 public sealed class HabitService(IFocusDbContext db, IClock clock)
 {
-    public const int MaxCount = 9999;
+    public const double MaxCount = 9999;
+    public const double MinTarget = 0.01;
+
+    /// <summary>Amounts can be fractions (0.5 l); two decimals is plenty and keeps sums free of float noise.</summary>
+    internal static double RoundAmount(double value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     // ---- Managing habits ------------------------------------------------------------------------
 
@@ -269,17 +273,19 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         var habit = await LoadAsync(habitId, ct);
         if (date > clock.Today) throw new ValidationException("You can't check in on a future day.");
         if (!habit.IsDueOn(date)) throw new ValidationException($"\"{habit.Title}\" isn't scheduled on that day.");
-        if (request.Count is < 0 or > MaxCount) throw new ValidationException($"The count must be between 0 and {MaxCount}.");
+        if (!double.IsFinite(request.Count) || request.Count is < 0 or > MaxCount)
+            throw new ValidationException($"The count must be between 0 and {MaxCount}.");
+        var requested = RoundAmount(request.Count);
         if (!request.Skipped)
         {
             // 0 just clears a rest day; the count itself comes from focus sessions.
-            if (habit.CountsFocusMinutes && request.Count > 0) throw new ValidationException("This habit counts your focus minutes automatically.");
-            if (habit.Target is null && request.Count > 1) throw new ValidationException("This habit is a simple tick.");
+            if (habit.CountsFocusMinutes && requested > 0) throw new ValidationException("This habit counts your focus minutes automatically.");
+            if (habit.Target is null && requested is not (0 or 1)) throw new ValidationException("This habit is a simple tick.");
         }
         if (request.Confirmed == true && !habit.IsLimit) throw new ValidationException("Only limits are confirmed.");
 
         var checkIn = await db.HabitCheckIns.FirstOrDefaultAsync(c => c.HabitId == habitId && c.Date == date, ct);
-        var count = request.Skipped ? 0 : request.Count;
+        var count = request.Skipped ? 0 : requested;
         var confirmed = !request.Skipped && (request.Confirmed ?? checkIn?.Confirmed ?? false);
         if (count == 0 && !request.Skipped && !confirmed)
         {
@@ -343,7 +349,8 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
     {
         var today = clock.Today;
         var cells = new List<HabitCellDto>();
-        int due = 0, done = 0, total = 0;
+        int due = 0, done = 0;
+        double total = 0;
         for (var d = from; d <= to; d = d.AddDays(1))
         {
             var day = ledger.On(habit, d);
@@ -356,7 +363,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         }
 
         var (current, best) = ledger.Streak(habit, habit.RepeatStart, today);
-        return new HabitRowDto(HabitDto.From(habit), cells, due == 0 ? null : (double)done / due, current, best, total);
+        return new HabitRowDto(HabitDto.From(habit), cells, due == 0 ? null : (double)done / due, current, best, RoundAmount(total));
     }
 
     private static HabitCellState CellState(Habit habit, HabitDay day, DateOnly date, DateOnly today)
@@ -382,15 +389,18 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
 
         if (!Enum.IsDefined(request.Kind)) throw new ValidationException("Unknown habit kind.");
         if (!Enum.IsDefined(request.TimeOfDay)) throw new ValidationException("Unknown time of day.");
-        if (request.Target is < 1 or > Habit.MaxTarget) throw new ValidationException($"The target must be between 1 and {Habit.MaxTarget}.");
+        var target = request.Target is { } t ? RoundAmount(t) : (double?)null;
+        if (target is { } tg && (!double.IsFinite(tg) || tg is < MinTarget or > Habit.MaxTarget))
+            throw new ValidationException($"The target must be between {MinTarget} and {Habit.MaxTarget}.");
+        if (request.CountsFocusMinutes && target is { } minutes && minutes % 1 != 0) throw new ValidationException("Focus time targets are whole minutes.");
         if (request.CountsFocusMinutes && request.Target is null) throw new ValidationException("Set a target in minutes to count focus time.");
         if (request.CountsFocusMinutes && request.Kind == HabitKind.Avoid) throw new ValidationException("Focus time can only count towards a habit to build.");
 
         var unit = Clean(request.Unit);
         if (unit?.Length > Habit.UnitMaxLength) throw new ValidationException($"The unit can be at most {Habit.UnitMaxLength} characters.");
 
-        habit.Target = request.Target;
-        habit.Unit = request.Target is null ? null : request.CountsFocusMinutes ? "min" : unit;
+        habit.Target = target;
+        habit.Unit = target is null ? null : request.CountsFocusMinutes ? "min" : unit;
         habit.Kind = request.Kind;
         habit.TimeOfDay = request.TimeOfDay;
         habit.CountsFocusMinutes = request.CountsFocusMinutes;

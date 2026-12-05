@@ -1,7 +1,7 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { longDate } from '../../core/dates';
-import { isLimit, isOverLimit, meets, progressLabel } from '../../core/habits';
+import { formatAmount, isLimit, isOverLimit, meets, parseAmount, progressLabel, roundAmount } from '../../core/habits';
 import { Habit, IsoDate } from '../../core/models';
 
 export interface CheckInData {
@@ -33,7 +33,7 @@ export interface CheckInResult {
       } @else if (data.habit.target !== null) {
         <div class="stepper" [class.off]="skipped()">
           <button type="button" class="icon-btn big" (click)="add(-1)" aria-label="One less" [disabled]="skipped() || count() === 0">−</button>
-          <input class="input num" type="number" min="0" max="9999" [value]="count()" (input)="setCount($event)" (focus)="selectAll($event)" aria-label="Count" [disabled]="skipped()" cdkFocusInitial />
+          <input class="input num" inputmode="decimal" maxlength="7" [value]="text()" [class.invalid]="invalid()" [attr.aria-invalid]="invalid()" (input)="setCount($event)" (focus)="selectAll($event)" aria-label="Count" [disabled]="skipped()" cdkFocusInitial />
           <button type="button" class="icon-btn big" (click)="add(1)" aria-label="One more" [disabled]="skipped()">+</button>
         </div>
         <p class="progress" [class.met]="met()" [class.over]="over()">{{ label() }} {{ met() ? '✓' : '' }}</p>
@@ -66,7 +66,7 @@ export interface CheckInResult {
 
       <div class="actions">
         <button type="button" class="btn btn-ghost" (click)="ref.close()">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn btn-primary" [disabled]="invalid() && !skipped()">Save</button>
       </div>
     </form>
   `,
@@ -78,6 +78,7 @@ export interface CheckInResult {
     .stepper.off { opacity: 0.5; }
     .big { width: 44px; height: 44px; font-size: 22px; }
     .num { width: 96px; height: 44px; text-align: center; font-size: 20px; font-weight: 700; }
+    .num.invalid { border-color: var(--danger); }
     .progress { text-align: center; font-weight: 700; color: var(--text-muted); margin: 8px 0 12px; }
     .progress.met { color: var(--success); }
     .progress.over { color: var(--danger); }
@@ -88,9 +89,6 @@ export interface CheckInResult {
     .rest input { margin-top: 2px; flex: none; }
     .rest-text { display: flex; flex-direction: column; gap: 2px; }
     .rest small { font-size: 12px; font-weight: 500; }
-    /* The − / + buttons already step the count; hide the browser's own spinner. */
-    .num { appearance: textfield; -moz-appearance: textfield; }
-    .num::-webkit-inner-spin-button, .num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
     .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   `,
 })
@@ -106,6 +104,9 @@ export class CheckInDialog {
       ? this.data.habit.target
       : this.data.count,
   );
+  /** What the field shows. Kept apart from the count so typing "0," isn't rewritten to "0" mid-way. */
+  protected readonly text = signal(formatAmount(this.count()));
+  protected readonly invalid = signal(false);
   protected readonly skipped = signal(this.data.skipped);
   /** Limits start ticked on an empty day: nothing logged usually means you stayed within it. */
   protected readonly confirmed = signal(
@@ -116,12 +117,16 @@ export class CheckInDialog {
   protected readonly over = computed(() => isOverLimit(this.data.habit, this.count()));
 
   protected add(delta: number): void {
-    this.changeCount(Math.max(0, Math.min(9999, this.count() + delta)));
+    this.changeCount(Math.max(0, Math.min(9999, roundAmount(this.count() + delta))));
   }
 
+  /** Accepts fractions like "0,5" or "0.5". */
   protected setCount(e: Event): void {
-    const n = Math.round(Number((e.target as HTMLInputElement).value));
-    if (n >= 0 && n <= 9999) this.changeCount(n);
+    const raw = (e.target as HTMLInputElement).value;
+    this.text.set(raw);
+    const n = parseAmount(raw);
+    this.invalid.set(n === null || n > 9999);
+    if (n !== null && n <= 9999) this.changeCount(n, false);
   }
 
   /** Typing replaces the prefilled number instead of appending to it. */
@@ -135,8 +140,12 @@ export class CheckInDialog {
   }
 
   /** Logging an amount un-ticks the limit confirmation; back to 0 ticks it again. */
-  private changeCount(n: number): void {
+  private changeCount(n: number, updateField = true): void {
     this.count.set(n);
+    if (updateField) {
+      this.text.set(formatAmount(n));
+      this.invalid.set(false);
+    }
     if (this.limit) this.confirmed.set(n === 0);
   }
 

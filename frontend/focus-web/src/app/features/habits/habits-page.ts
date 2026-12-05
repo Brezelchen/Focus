@@ -6,7 +6,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { parseIsoDate, todayIso } from '../../core/dates';
 import { HabitStore } from '../../core/habit.store';
-import { INTENTION_EMOJIS, addMonths, fillRatio, markMonthReviewDone, monthLabel, monthName, monthOf, monthReviewDone, progressLabel } from '../../core/habits';
+import { INTENTION_EMOJIS, addMonths, fillRatio, markMonthReviewDone, monthLabel, monthName, monthOf, monthReviewDone, progressLabel, formatAmount } from '../../core/habits';
 import { Habit, HabitCell, HabitInput, HabitMonth, HabitRow, IsoDate } from '../../core/models';
 import { shortRepeat } from '../../core/recurrence';
 import { ToastService } from '../../core/toast.service';
@@ -37,6 +37,7 @@ const STARTERS: (Partial<HabitInput> & { title: string; icon: string })[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HabitsPage {
+  protected readonly amount = formatAmount;
   private readonly api = inject(Api);
   private readonly dialog = inject(Dialog);
   private readonly injector = inject(Injector);
@@ -338,7 +339,7 @@ export class HabitsPage {
   protected meta(h: Habit): string {
     const parts = [shortRepeat(h.repeat)];
     if (h.countsFocusMinutes) parts.push(`🎧 ${h.target} min`);
-    else if (h.target !== null) parts.push(h.kind === 'avoid' ? `≤ ${h.target} ${h.unit ?? ''}`.trim() : `${h.target} ${h.unit ?? ''}`.trim());
+    else if (h.target !== null) parts.push(`${h.kind === 'avoid' ? '≤ ' : ''}${formatAmount(h.target)} ${h.unit ?? ''}`.trim());
     if (h.kind === 'avoid') parts.push('✋ avoid');
     if (h.timeOfDay === 'morning') parts.push('🌅');
     if (h.timeOfDay === 'evening') parts.push('🌙');

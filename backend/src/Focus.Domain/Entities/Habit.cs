@@ -27,7 +27,7 @@ public class Habit : IUserOwned
 {
     public const int TitleMaxLength = 100;
     public const int UnitMaxLength = 12;
-    public const int MaxTarget = 999;
+    public const double MaxTarget = 999;
 
     public int? UserId { get; set; }
     public int Id { get; set; }
@@ -46,7 +46,7 @@ public class Habit : IUserOwned
     public DateOnly RepeatStart { get; set; }
 
     /// <summary>Null = a simple tick. Otherwise a count to reach (or, for <see cref="HabitKind.Avoid"/>, not to exceed).</summary>
-    public int? Target { get; set; }
+    public double? Target { get; set; }
     public string? Unit { get; set; }
 
     public HabitKind Kind { get; set; } = HabitKind.Build;
@@ -74,7 +74,7 @@ public class Habit : IUserOwned
     /// Whether a day's count completes the habit. Limits are never met on their own (0 is always under the limit):
     /// the day must be confirmed as well.
     /// </summary>
-    public bool IsMet(int count, bool confirmed) => IsLimit ? confirmed && count <= Target : count >= (Target ?? 1);
+    public bool IsMet(double count, bool confirmed) => IsLimit ? confirmed && count <= Target : count >= (Target ?? 1);
 }
 
 /// <summary>What was done for a habit on one day. A day without a row has count 0.</summary>
@@ -84,7 +84,7 @@ public class HabitCheckIn
     public int HabitId { get; set; }
     public Habit Habit { get; set; } = null!;
     public DateOnly Date { get; set; }
-    public int Count { get; set; }
+    public double Count { get; set; }
 
     /// <summary>A rest day (sick, travelling): the habit isn't due that day, so it doesn't break a streak.</summary>
     public bool Skipped { get; set; }

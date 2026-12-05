@@ -5,7 +5,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import { firstValueFrom } from 'rxjs';
 import { Api, errorMessage } from '../../core/api';
 import { parseIsoDate } from '../../core/dates';
-import { fillRatio, progressLabel } from '../../core/habits';
+import { fillRatio, formatAmount, progressLabel } from '../../core/habits';
 import { Habit, HabitCellState, HabitHistory } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
 import { mix, tooltipStyle } from '../stats/chart-helpers';
@@ -33,7 +33,7 @@ const STATE_LABEL: Record<HabitCellState, string> = {
       </header>
       @if (history(); as h) {
         <div class="facts">
-          <div><strong>{{ h.row.total }}</strong><small>{{ totalLabel() }}</small></div>
+          <div><strong>{{ amount(h.row.total) }}</strong><small>{{ totalLabel() }}</small></div>
           <div><strong>🔥 {{ h.row.currentStreak }}</strong><small>current streak</small></div>
           <div><strong>🏆 {{ h.row.bestStreak }}</strong><small>longest streak</small></div>
           <div><strong>{{ h.row.rate === null ? '–' : rate(h.row.rate) + '%' }}</strong><small>of due days done</small></div>
@@ -64,6 +64,7 @@ const STATE_LABEL: Record<HabitCellState, string> = {
   `,
 })
 export class HabitHistoryDialog {
+  protected readonly amount = formatAmount;
   protected readonly data = inject<Habit>(DIALOG_DATA);
   protected readonly ref = inject(DialogRef);
   private readonly api = inject(Api);

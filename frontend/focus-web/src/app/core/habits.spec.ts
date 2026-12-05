@@ -1,4 +1,4 @@
-import { addMonths, fillRatio, isOverLimit, meets, monthLabel, monthOf, nextCount, orderForNow, progressLabel } from './habits';
+import { addMonths, fillRatio, isOverLimit, meets, monthLabel, monthOf, nextCount, orderForNow, parseAmount, progressLabel, roundAmount } from './habits';
 import { Habit, HabitDayItem } from './models';
 
 function habit(patch: Partial<Habit> = {}): Habit {
@@ -69,5 +69,27 @@ describe('habits', () => {
     expect(addMonths('2026-12-24', 1)).toBe('2027-01-01');
     expect(addMonths('2026-01-31', -1)).toBe('2025-12-01');
     expect(monthLabel('2026-12-01')).toBe('December 2026');
+  });
+});
+
+describe('fractional amounts', () => {
+  it('parses dots and commas, empty as 0, rejects nonsense', () => {
+    expect(parseAmount('0,5')).toBe(0.5);
+    expect(parseAmount('1.25')).toBe(1.25);
+    expect(parseAmount(' 2 ')).toBe(2);
+    expect(parseAmount('')).toBe(0);
+    expect(parseAmount('0,')).toBe(0);
+    expect(parseAmount('1.234')).toBe(1.23);
+    expect(parseAmount('abc')).toBeNull();
+    expect(parseAmount('-1')).toBeNull();
+    expect(parseAmount('1e3')).toBeNull();
+  });
+
+  it('counts up without float noise and meets fractional targets', () => {
+    expect(roundAmount(0.1 + 0.2)).toBe(0.3);
+    const water = habit({ target: 1.5, unit: 'l' });
+    expect(meets(water, 1.5)).toBe(true);
+    expect(meets(water, 1.49)).toBe(false);
+    expect(nextCount(item(water, 0.5))).toBe(1.5);
   });
 });

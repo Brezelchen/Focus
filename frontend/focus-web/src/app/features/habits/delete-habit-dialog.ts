@@ -1,3 +1,4 @@
+import { formatAmount } from '../../core/habits';
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -23,7 +24,7 @@ export type DeleteHabitChoice = 'delete' | 'archive';
         @if (history(); as h) {
           @if (h.row.total > 0) {
             <ul class="loss">
-              <li><strong>{{ h.row.total }}</strong> {{ totalLabel() }}</li>
+              <li><strong>{{ amount(h.row.total) }}</strong> {{ totalLabel() }}</li>
               @if (h.row.bestStreak > 1) {
                 <li>a best streak of <strong>{{ h.row.bestStreak }} days</strong></li>
               }
@@ -87,6 +88,7 @@ export type DeleteHabitChoice = 'delete' | 'archive';
   `,
 })
 export class DeleteHabitDialog {
+  protected readonly amount = formatAmount;
   protected readonly habit = inject<Habit>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<DeleteHabitChoice>>(DialogRef);
   private readonly api = inject(Api);

@@ -124,8 +124,8 @@
                         @switch (cell.state) {
                           @case ('done') { ✓ }
                           @case ('skipped') { 😴 }
-                          @case ('partial') { <small>{{ cell.count }}</small> }
-                          @case ('missed') { @if (row.habit.target !== null && cell.count) { <small>{{ cell.count }}</small> } }
+                          @case ('partial') { <small>{{ amount(cell.count) }}</small> }
+                          @case ('missed') { @if (row.habit.target !== null && cell.count) { <small>{{ amount(cell.count) }}</small> } }
                         }
                       </button>
                     </td>

@@ -1,7 +1,7 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { todayIso } from '../../core/dates';
-import { monthName, monthOf } from '../../core/habits';
+import { formatAmount, monthName, monthOf, parseAmount } from '../../core/habits';
 import { Habit, HabitInput, HabitKind, HabitTimeOfDay, IsoDate } from '../../core/models';
 import { RepeatEditor } from '../../shared/repeat-editor';
 
@@ -93,7 +93,7 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
           <div class="target-row">
             <label class="inline">
               {{ kind() === 'avoid' ? 'at most' : 'reach' }}
-              <input class="input num" type="number" min="1" max="999" [value]="target()" (input)="setTarget($event)" aria-label="Target" />
+              <input class="input num" inputmode="decimal" maxlength="6" [value]="targetText" [class.invalid]="targetInvalid()" [attr.aria-invalid]="targetInvalid()" (input)="setTarget($event)" aria-label="Target" />
             </label>
             @if (track() === 'count') {
               <input class="input unit" maxlength="12" [value]="unit()" (input)="unit.set(value($event))" placeholder="unit (h, glasses…)" aria-label="Unit" />
@@ -122,7 +122,7 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
 
       <div class="actions">
         <button type="button" class="btn btn-ghost" (click)="ref.close()">Cancel</button>
-        <button type="submit" class="btn btn-primary" [disabled]="!title().trim()">Save</button>
+        <button type="submit" class="btn btn-primary" [disabled]="!title().trim() || (track() !== 'tick' && targetInvalid())">Save</button>
       </div>
     </form>
   `,
@@ -144,6 +144,7 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
     .custom-icon { width: 56px; height: 32px; border-radius: var(--radius-pill); text-align: center; font-size: 16px; padding: 0 8px; }
     .target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
     .inline { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
+    .num.invalid { border-color: var(--danger); }
     .num { width: 76px; height: 34px; padding: 0 10px; border-radius: var(--radius-sm); font-size: 14px; }
     .unit { width: 160px; height: 34px; padding: 0 10px; border-radius: var(--radius-sm); font-size: 14px; }
     .actions {
@@ -181,6 +182,9 @@ export class HabitEditor {
   protected readonly kind = signal<HabitKind>(this.h?.kind ?? 'build');
   protected readonly track = signal<Track>(this.h ? (this.h.countsFocusMinutes ? 'focus' : this.h.target !== null ? 'count' : 'tick') : 'tick');
   protected readonly target = signal(this.h?.target ?? 1);
+  /** The field's starting text; afterwards it's whatever is typed (fractions like "0,5" are fine). */
+  protected readonly targetText = formatAmount(this.target());
+  protected readonly targetInvalid = signal(false);
   protected readonly unit = signal(this.h?.countsFocusMinutes ? '' : (this.h?.unit ?? ''));
   protected readonly timeOfDay = signal<HabitTimeOfDay>(this.h?.timeOfDay ?? 'anytime');
 
@@ -204,8 +208,10 @@ export class HabitEditor {
   }
 
   protected setTarget(e: Event): void {
-    const n = Math.round(Number((e.target as HTMLInputElement).value));
-    if (n >= 1 && n <= 999) this.target.set(n);
+    const n = parseAmount((e.target as HTMLInputElement).value);
+    const ok = n !== null && n >= 0.01 && n <= 999;
+    this.targetInvalid.set(!ok);
+    if (ok) this.target.set(n);
   }
 
   protected customIcon(e: Event): void {
@@ -226,7 +232,8 @@ export class HabitEditor {
       icon: this.icon(),
       month: this.list() === 'month' ? monthOf(this.data.habit?.month ?? this.data.month) : null,
       repeat: this.repeat().value(),
-      target: track === 'tick' ? null : this.target(),
+      // Focus time is counted in whole minutes.
+      target: track === 'tick' ? null : track === 'focus' ? Math.max(1, Math.round(this.target())) : this.target(),
       unit: track === 'count' ? this.unit().trim() || null : null,
       kind: this.kind(),
       timeOfDay: this.timeOfDay(),

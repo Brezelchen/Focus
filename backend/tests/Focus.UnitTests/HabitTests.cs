@@ -18,10 +18,10 @@ public sealed class HabitTests : IDisposable
 
     private static RecurrenceInput DailyFrom(DateOnly start) => new(RepeatFrequency.Daily, StartDate: start);
 
-    private Task<HabitDto> Base(string title, int? target = null, RecurrenceInput? repeat = null, HabitKind kind = HabitKind.Build, bool focus = false) =>
+    private Task<HabitDto> Base(string title, double? target = null, RecurrenceInput? repeat = null, HabitKind kind = HabitKind.Build, bool focus = false) =>
         _app.Habits.CreateAsync(new SaveHabitRequest(title, Repeat: repeat ?? DailyFrom(Today.AddDays(-30)), Target: target, Kind: kind, CountsFocusMinutes: focus));
 
-    private Task<HabitDayItemDto> Tick(HabitDto h, DateOnly date, int count = 1, bool skipped = false) =>
+    private Task<HabitDayItemDto> Tick(HabitDto h, DateOnly date, double count = 1, bool skipped = false) =>
         _app.Habits.SetCheckInAsync(h.Id, date, new SetCheckInRequest(count, skipped));
 
     [Fact]
@@ -75,6 +75,29 @@ public sealed class HabitTests : IDisposable
         await Tick(bed, Today, 0);
         Assert.Equal(1, (await _app.Habits.GetDayAsync(Today)).Done);
         Assert.Equal(1, await _app.Db.HabitCheckIns.CountAsync()); // count 0 removes the row
+    }
+
+    [Fact]
+    public async Task Counts_and_targets_can_be_fractions()
+    {
+        var water = await Base("Water", target: 1.5);
+        Assert.Equal(1.5, water.Target);
+
+        var half = await Tick(water, Today, 0.5);
+        Assert.Equal(0.5, half.Count);
+        Assert.False(half.Done);
+        Assert.Equal(1.23, (await Tick(water, Today, 1.234)).Count); // two decimals
+        Assert.True((await Tick(water, Today, 1.5)).Done);
+
+        await Tick(water, Today.AddDays(-1), 0.1);
+        await Tick(water, Today.AddDays(-2), 0.2);
+        var row = (await _app.Habits.GetMonthAsync(Today)).Rows.Single();
+        Assert.Equal(1.8, row.Total); // no 1.8000000000000003
+
+        var bed = await Base("Make bed");
+        await Assert.ThrowsAsync<ValidationException>(() => Tick(bed, Today, 0.5)); // a simple tick
+        await Assert.ThrowsAsync<ValidationException>(() => _app.Habits.CreateAsync(new SaveHabitRequest("Tiny", Target: 0.001)));
+        await Assert.ThrowsAsync<ValidationException>(() => Base("Deep work", target: 30.5, focus: true)); // whole minutes
     }
 
     [Fact]

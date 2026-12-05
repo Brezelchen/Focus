@@ -1,17 +1,36 @@
 import { parseIsoDate, toIsoDate } from './dates';
 import { Habit, HabitDayItem, HabitTimeOfDay, IsoDate } from './models';
 
+/** Amounts can be fractions (0.5 l); like the server, keep two decimals. */
+export function roundAmount(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/** "0.5" or "0,5" depending on the browser's locale; no grouping, so it parses back. */
+export function formatAmount(n: number): string {
+  return n.toLocaleString(undefined, { maximumFractionDigits: 2, useGrouping: false });
+}
+
+/** Reads a typed amount; accepts "0.5" and "0,5". Empty = 0, nonsense = null. */
+export function parseAmount(text: string): number | null {
+  const s = text.trim().replace(',', '.');
+  if (!/^\d*\.?\d*$/.test(s)) return null;
+  const n = Number(s === '.' ? '0' : s || '0');
+  return Number.isFinite(n) ? roundAmount(n) : null;
+}
+
 /** "5/8 h", "2/≤3 cups" for limits, "" for simple ticks. */
 export function progressLabel(habit: Habit, count: number): string {
   if (habit.target === null) return '';
   const unit = habit.unit ? ` ${habit.unit}` : '';
-  return habit.kind === 'avoid' ? `${count}/≤${habit.target}${unit}` : `${count}/${habit.target}${unit}`;
+  const [c, t] = [formatAmount(count), formatAmount(habit.target)];
+  return habit.kind === 'avoid' ? `${c}/≤${t}${unit}` : `${c}/${t}${unit}`;
 }
 
 /** The count after tapping a habit: ticks toggle, counted habits go up by one. */
 export function nextCount(item: HabitDayItem): number {
   if (item.habit.target === null) return item.count > 0 ? 0 : 1;
-  return item.count + 1;
+  return roundAmount(item.count + 1);
 }
 
 /** An avoid habit with a target, e.g. "Coffee ≤ 2 cups". */
