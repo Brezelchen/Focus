@@ -6,7 +6,6 @@ import {
   CdkDragPlaceholder,
   CdkDropList,
   CdkDropListGroup,
-  moveItemInArray,
 } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -223,9 +222,7 @@ export class TodayPage {
   protected async onFocusDrop(event: CdkDragDrop<any, any, DragItem>): Promise<void> {
     const item = event.item.data;
     if (event.previousContainer === event.container) {
-      const ids = [...this.store.focusIds()];
-      moveItemInArray(ids, event.previousIndex, event.currentIndex);
-      this.store.focusIds.set(ids);
+      this.store.moveFocus(event.previousIndex, event.currentIndex);
       return;
     }
     if (item.kind === 'template') {

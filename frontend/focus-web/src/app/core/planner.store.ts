@@ -71,7 +71,7 @@ export class PlannerStore {
       const result = await firstValueFrom(this.api.rollover());
       this.offline.set(false);
       if (result.previousDay && localGet(RITUAL_KEY) !== this.today()) {
-        this.ritual.set(result);
+        this.ritual.set(mergeRitual(this.ritual(), result));
       }
     } catch (err) {
       this.offline.set(true);
@@ -242,11 +242,17 @@ export class PlannerStore {
   }
 
   async remove(task: Task): Promise<void> {
+    const focusBefore = this.focusIds();
     this.day.update((d) => (d ? { ...d, tasks: d.tasks.filter((t) => t.id !== task.id) } : d));
     this.backlog.update((list) => list.filter((t) => t.id !== task.id));
     this.removeFromFocus(task.id);
-    await this.run(this.api.deleteTask(task.id));
-    await this.refresh();
+    if (!(await this.runOk(this.api.deleteTask(task.id)))) {
+      // run's error toast is shown and a re-sync brings the task back; put its focus pick back too.
+      this.focusIds.set(focusBefore);
+      this.persistFocus();
+      return;
+    }
+    await this.refresh().catch(() => undefined);
     this.toast.show(`Deleted "${task.title}"`);
   }
 
@@ -367,12 +373,19 @@ export class PlannerStore {
 
   // ---- Focus selection ----------------------------------------------------------------------
 
+  /**
+   * Adds a task to the focus selection. `index` is a position in the list as shown ({@link focusTasks}), which skips
+   * ids of tasks that are done or not loaded; those stay in `focusIds` (a reopened task comes back), so a shown
+   * position isn't an index into `focusIds`.
+   */
   addToFocus(taskId: number, index?: number): void {
-    this.focusIds.update((ids) => {
-      const next = ids.filter((id) => id !== taskId);
-      next.splice(index ?? next.length, 0, taskId);
-      return next;
-    });
+    this.focusIds.set(insertFocusId(this.focusIds(), this.focusTasks().map((t) => t.id), taskId, index));
+    this.persistFocus();
+  }
+
+  /** Reorders the focus selection by positions as shown ({@link focusTasks}) and saves it. */
+  moveFocus(from: number, to: number): void {
+    this.focusIds.set(moveFocusId(this.focusIds(), this.focusTasks().map((t) => t.id), from, to));
     this.persistFocus();
   }
 
@@ -409,6 +422,19 @@ export class PlannerStore {
       this.toast.error(errorMessage(err));
       void this.refresh().catch(() => undefined);
       return null;
+    }
+  }
+
+  /** For requests without a response body, where run's null can't tell success from failure. */
+  private async runOk(request: Observable<unknown>): Promise<boolean> {
+    try {
+      await firstValueFrom(request, { defaultValue: null });
+      this.offline.set(false);
+      return true;
+    } catch (err) {
+      this.toast.error(errorMessage(err));
+      void this.refresh().catch(() => undefined);
+      return false;
     }
   }
 
@@ -463,4 +489,36 @@ function localSet(key: string, value: string): void {
   } catch {
     /* storage unavailable */
   }
+}
+
+/**
+ * init() runs the rollover again after a reconnect or Retry. The server lists only the tasks moved by that call, so a
+ * second result has none: keep the ones the recap already shows instead of replacing it with an empty one.
+ */
+export function mergeRitual(shown: RolloverResult | null, next: RolloverResult): RolloverResult {
+  if (!shown) return next;
+  const nextIds = new Set(next.returnedTasks.map((t) => t.id));
+  return {
+    previousDay: next.previousDay ?? shown.previousDay,
+    returnedTasks: [...shown.returnedTasks.filter((t) => !nextIds.has(t.id)), ...next.returnedTasks],
+    previousDayTaskIds: [...new Set([...shown.previousDayTaskIds, ...next.previousDayTaskIds])],
+  };
+}
+
+/** Inserts `taskId` into the focus ids at `index`, a position in `shown` (the ids as listed); no index = at the end. */
+export function insertFocusId(ids: readonly number[], shown: readonly number[], taskId: number, index?: number): number[] {
+  const anchor = index === undefined ? undefined : shown.filter((id) => id !== taskId)[index];
+  const next = ids.filter((id) => id !== taskId);
+  const at = anchor === undefined ? -1 : next.indexOf(anchor);
+  next.splice(at < 0 ? next.length : at, 0, taskId);
+  return next;
+}
+
+/** Moves a focus id between two positions in `shown`; ids not shown (done, not loaded) keep their place at the end. */
+export function moveFocusId(ids: readonly number[], shown: readonly number[], from: number, to: number): number[] {
+  if (from === to || from < 0 || from >= shown.length) return [...ids];
+  const order = [...shown];
+  const [moved] = order.splice(from, 1);
+  order.splice(Math.min(Math.max(to, 0), order.length), 0, moved);
+  return [...order, ...ids.filter((id) => !order.includes(id))];
 }

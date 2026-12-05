@@ -1,4 +1,4 @@
-import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup, moveItemInArray } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { Dialog } from '@angular/cdk/dialog';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
@@ -266,14 +266,7 @@ export class FocusPage {
 
   protected onTrayDrop(event: CdkDragDrop<any, any, Task>): void {
     if (event.previousContainer === event.container) {
-      const ids = [...this.store.focusIds()];
-      const visible = this.trayTasks().map((t) => t.id);
-      const from = ids.indexOf(visible[event.previousIndex]);
-      const to = ids.indexOf(visible[event.currentIndex]);
-      if (from >= 0 && to >= 0) {
-        moveItemInArray(ids, from, to);
-        this.store.focusIds.set(ids);
-      }
+      this.store.moveFocus(event.previousIndex, event.currentIndex);
       return;
     }
     this.store.addToFocus(event.item.data.id, event.currentIndex);

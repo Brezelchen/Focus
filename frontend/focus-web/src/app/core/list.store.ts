@@ -45,7 +45,7 @@ export class ListStore {
   async remove(list: TaskList, deleteTasks: boolean): Promise<boolean> {
     if (!(await this.runVoid(this.api.deleteList(list.id, deleteTasks)))) return false;
     this.lists.update((all) => all.filter((l) => l.id !== list.id));
-    if (this.router.url.startsWith(`/lists/${list.id}`)) await this.router.navigate(['/']);
+    if (isListUrl(this.router.url, list.id)) await this.router.navigate(['/']);
     await this.planner.refresh();
     this.toast.show(deleteTasks ? `Deleted "${list.name}" and its open tasks` : `Deleted "${list.name}". Its tasks are in the backlog now.`);
     return true;
@@ -81,4 +81,9 @@ export class ListStore {
       return false;
     }
   }
+}
+
+/** Whether a URL is that list's page. Compares the whole segment: "/lists/12" also starts with "/lists/1". */
+export function isListUrl(url: string, id: number): boolean {
+  return url.split(/[?#]/)[0] === `/lists/${id}`;
 }
