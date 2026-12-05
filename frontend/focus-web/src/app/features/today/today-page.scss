@@ -599,6 +599,54 @@ h3 {
   .backlog {
     min-height: 0;
   }
+
+  /* The day's todos come first: right under quick add, then done, templates, habits and the reflection. */
+  .day-col {
+    gap: 12px;
+
+    > .quick-add,
+    > .hint {
+      order: 0;
+    }
+    > .day-list {
+      order: 1;
+    }
+    > .done-section {
+      order: 2;
+    }
+    > .templates {
+      order: 3;
+    }
+    > app-habit-strip {
+      order: 4;
+    }
+    > app-day-reflection {
+      order: 5;
+    }
+  }
+
+  /* Templates: one row to swipe through instead of a block of wrapped pills above the todos. */
+  .templates h3 {
+    font-size: 15px;
+    margin-bottom: 6px;
+  }
+  .template-shelf {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 2px 16px 8px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .template {
+    flex: none;
+  }
+  .empty-templates {
+    white-space: normal;
+  }
 }
 
 @media (max-width: 560px) {
