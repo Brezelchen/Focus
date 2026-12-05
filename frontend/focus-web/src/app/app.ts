@@ -51,6 +51,11 @@ export class App {
   protected readonly immersive = computed(() => this.url().startsWith('/focus'));
   /** The sign-in page has no navigation either. */
   protected readonly signInPage = computed(() => this.url().startsWith('/login'));
+  /**
+   * Navigation is only for signed-in users. Checking the URL alone isn't enough: until the first navigation ends
+   * (after the guards asked the server who's signed in) the URL is still empty, which used to flash the nav on /login.
+   */
+  protected readonly showNav = computed(() => this.auth.signedIn() && !this.immersive() && !this.signInPage());
 
   constructor() {
     this.showAuthNotice();
