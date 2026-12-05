@@ -49,6 +49,7 @@ public sealed class FocusSessionService(IFocusDbContext db, IClock clock)
     /// <summary>Ends a session. Tasks that were completed between start and now are marked as done in the session.</summary>
     public async Task<FocusSessionDto> FinishAsync(int id, FinishSessionRequest request, CancellationToken ct = default)
     {
+        if (!Enum.IsDefined(request.Status)) throw new ValidationException("Unknown session status.");
         if (request.Status == FocusSessionStatus.Running)
             throw new ValidationException("Finish a session as Completed or EndedEarly.");
 

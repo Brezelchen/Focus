@@ -14,6 +14,9 @@ internal static class Guard
         return trimmed;
     }
 
+    public static Priority Priority(Priority priority) =>
+        Enum.IsDefined(priority) ? priority : throw new ValidationException("Unknown priority.");
+
     public static int? Estimate(int? minutes)
     {
         if (minutes is null) return null;

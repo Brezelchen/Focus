@@ -163,10 +163,12 @@ public sealed class StatsService(IFocusDbContext db, IClock clock)
         if (habits.Count == 0) return ([], []);
         var ledger = await HabitLedger.LoadAsync(db, habits, from, today, ct);
 
-        // Streaks of the habits that still apply today.
-        var streaks = habits
-            .Where(h => h.ArchivedAt is null && (h.Month is null || (h.Month.Value.Year == today.Year && h.Month.Value.Month == today.Month)))
-            .Select(h => (Habit: h, Streak: ledger.Streak(h, from, today)))
+        // Streaks of the habits that still apply today, counted from their start like the habit grid does.
+        var current = habits.Where(h => h.ArchivedAt is null && (h.Month is null || (h.Month.Value.Year == today.Year && h.Month.Value.Month == today.Month))).ToList();
+        var streakFrom = current.Count == 0 ? from : current.Min(h => h.RepeatStart);
+        var streakLedger = streakFrom < from ? await HabitLedger.LoadAsync(db, current, streakFrom, today, ct) : ledger;
+        var streaks = current
+            .Select(h => (Habit: h, Streak: streakLedger.Streak(h, h.RepeatStart, today)))
             .Where(x => x.Streak.Best > 0)
             .OrderByDescending(x => x.Streak.Current).ThenByDescending(x => x.Streak.Best)
             .Take(5)

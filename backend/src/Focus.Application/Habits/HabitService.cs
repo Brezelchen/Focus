@@ -172,7 +172,13 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         var habits = await db.Habits.Where(h => ids.Contains(h.Id)).ToDictionaryAsync(h => h.Id, ct);
         if (habits.Count != ids.Count) throw new ValidationException("Some habits don't exist.");
         if (habits.Values.Select(h => h.Month).Distinct().Count() > 1) throw new ValidationException("Reorder one list at a time.");
-        for (var i = 0; i < ids.Count; i++) habits[ids[i]].SortOrder = i;
+        if (ids.Count == 0) return;
+
+        // Habits of the list that weren't sent keep their relative order after the ones that were.
+        var month = habits[ids[0]].Month;
+        var list = await db.Habits.Where(h => h.Month == month).OrderBy(h => h.SortOrder).ThenBy(h => h.Id).ToListAsync(ct);
+        var ordered = ids.Select(id => habits[id]).Concat(list.Where(h => !habits.ContainsKey(h.Id))).ToList();
+        for (var i = 0; i < ordered.Count; i++) ordered[i].SortOrder = i;
         await db.SaveChangesAsync(ct);
     }
 
@@ -214,7 +220,10 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
     // ---- Month intention -------------------------------------------------------------------------
 
     /// <summary>Saves a month's intention; empty word and emoji delete it (returns null).</summary>
-    public async Task<HabitMonthNoteDto?> SaveMonthNoteAsync(DateOnly month, SaveMonthNoteRequest request, CancellationToken ct = default)
+    public Task<HabitMonthNoteDto?> SaveMonthNoteAsync(DateOnly month, SaveMonthNoteRequest request, CancellationToken ct = default) =>
+        Conflicts.RetryOnceAsync(() => SaveMonthNoteOnceAsync(month, request, ct));
+
+    private async Task<HabitMonthNoteDto?> SaveMonthNoteOnceAsync(DateOnly month, SaveMonthNoteRequest request, CancellationToken ct)
     {
         var first = FirstOfMonth(month);
         var word = Clean(request.Word);
@@ -268,7 +277,10 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
     }
 
     /// <summary>Records what was done for a habit on today or an earlier day. Count 0 (not skipped) clears the day.</summary>
-    public async Task<HabitDayItemDto> SetCheckInAsync(int habitId, DateOnly date, SetCheckInRequest request, CancellationToken ct = default)
+    public Task<HabitDayItemDto> SetCheckInAsync(int habitId, DateOnly date, SetCheckInRequest request, CancellationToken ct = default) =>
+        Conflicts.RetryOnceAsync(() => SetCheckInOnceAsync(habitId, date, request, ct));
+
+    private async Task<HabitDayItemDto> SetCheckInOnceAsync(int habitId, DateOnly date, SetCheckInRequest request, CancellationToken ct)
     {
         var habit = await LoadAsync(habitId, ct);
         if (date > clock.Today) throw new ValidationException("You can't check in on a future day.");

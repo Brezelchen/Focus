@@ -74,6 +74,10 @@ public sealed class TestApp : IDisposable
         return user.Id;
     }
 
+    /// <summary>Another context on the same database, as a second request would have.</summary>
+    public FocusDbContext NewContext(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<FocusDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options, User);
+
     public void Dispose()
     {
         Db.Dispose();

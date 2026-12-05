@@ -112,4 +112,10 @@ public sealed class ChecklistTests : IDisposable
         await _app.Tasks.DeleteAsync(task.Id);
         Assert.Empty(_app.Db.Subtasks);
     }
+
+    [Fact]
+    public async Task Unknown_priorities_are_rejected()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() => _app.Tasks.CreateAsync(new CreateTaskRequest("A", Priority: (Priority)9)));
+    }
 }

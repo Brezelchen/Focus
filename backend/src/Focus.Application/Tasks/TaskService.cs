@@ -33,7 +33,7 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
             Title = Guard.Title(request.Title),
             Notes = Guard.Notes(request.Notes),
             EstimateMinutes = Guard.Estimate(request.EstimateMinutes),
-            Priority = request.Priority,
+            Priority = Guard.Priority(request.Priority),
             TagId = await tags.EnsureExistsAsync(request.TagId, ct),
             ListId = await lists.EnsureExistsAsync(request.ListId, ct),
             DueDate = request.DueDate,
@@ -84,7 +84,7 @@ public sealed class TaskService(IFocusDbContext db, IClock clock, TagService tag
         task.Title = Guard.Title(request.Title);
         task.Notes = Guard.Notes(request.Notes);
         task.EstimateMinutes = Guard.Estimate(request.EstimateMinutes);
-        task.Priority = request.Priority;
+        task.Priority = Guard.Priority(request.Priority);
         task.TagId = await tags.EnsureExistsAsync(request.TagId, ct);
         task.ListId = await lists.EnsureExistsAsync(request.ListId, ct);
         task.DueDate = request.DueDate;

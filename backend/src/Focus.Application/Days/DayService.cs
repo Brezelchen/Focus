@@ -51,7 +51,10 @@ public sealed class DayService(IFocusDbContext db, IClock clock, RecurrenceServi
     // ---- End-of-day reflection --------------------------------------------------------------------
 
     /// <summary>Creates, updates or (when empty) deletes the reflection for a day. Returns null when deleted.</summary>
-    public async Task<DayNoteDto?> SaveNoteAsync(DateOnly date, SaveDayNoteRequest request, CancellationToken ct = default)
+    public Task<DayNoteDto?> SaveNoteAsync(DateOnly date, SaveDayNoteRequest request, CancellationToken ct = default) =>
+        Conflicts.RetryOnceAsync(() => SaveNoteOnceAsync(date, request, ct));
+
+    private async Task<DayNoteDto?> SaveNoteOnceAsync(DateOnly date, SaveDayNoteRequest request, CancellationToken ct)
     {
         if (date > clock.Today) throw new ValidationException("You can only reflect on today or past days.");
         if (request.Mood is { } m && !Enum.IsDefined(m)) throw new ValidationException("Unknown mood.");

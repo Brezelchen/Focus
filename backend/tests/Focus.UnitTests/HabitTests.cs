@@ -5,6 +5,7 @@ using Focus.Application.Habits;
 using Focus.Application.Templates;
 using Focus.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Focus.UnitTests;
 
@@ -296,6 +297,32 @@ public sealed class HabitTests : IDisposable
     }
 
     [Fact]
+    public async Task Reordering_part_of_a_list_keeps_the_rest_after_it()
+    {
+        var a = await Base("A");
+        var b = await Base("B");
+        var c = await Base("C");
+        await _app.Habits.ReorderAsync(new ReorderHabitsRequest([c.Id, b.Id]));
+        var habits = await _app.Habits.ListAsync(null);
+        Assert.Equal(["C", "B", "A"], habits.Select(h => h.Title));
+        Assert.Equal([0, 1, 2], habits.Select(h => h.SortOrder));
+    }
+
+    [Fact]
+    public async Task Insight_streaks_count_further_back_than_the_stats_range()
+    {
+        var start = Today.AddDays(-499);
+        var walk = await Base("Walk", repeat: DailyFrom(start));
+        for (var d = start; d <= Today; d = d.AddDays(1))
+            _app.Db.HabitCheckIns.Add(new HabitCheckIn { HabitId = walk.Id, Date = d, Count = 1, UpdatedAt = _app.Clock.UtcNow });
+        await _app.Db.SaveChangesAsync();
+
+        var streak = (await _app.Stats.GetInsightsAsync()).HabitStreaks![0];
+        Assert.Equal(500, streak.Current);
+        Assert.Equal(500, streak.Best);
+    }
+
+    [Fact]
     public async Task Stats_include_habits_without_changing_todo_numbers()
     {
         var bed = await Base("Make bed");
@@ -336,5 +363,39 @@ public sealed class HabitTests : IDisposable
         var fresh = await Base("Read", repeat: DailyFrom(Today.AddDays(-3)));
         await Tick(fresh, Today.AddDays(-1));
         Assert.Empty((await _app.Stats.GetInsightsAsync()).HabitMoods!);
+    }
+
+    [Fact]
+    public async Task A_check_in_that_loses_a_race_updates_the_row_the_other_request_added()
+    {
+        var water = await Base("Water", target: 8);
+        // Another tap's request inserts the day's check-in just before this one saves.
+        var race = new BeforeFirstSave(async () =>
+        {
+            await using var other = _app.NewContext();
+            other.HabitCheckIns.Add(new HabitCheckIn { HabitId = water.Id, Date = Today, Count = 1, UpdatedAt = _app.Clock.UtcNow });
+            await other.SaveChangesAsync();
+        });
+        await using var db = _app.NewContext(race);
+
+        var item = await new HabitService(db, _app.Clock).SetCheckInAsync(water.Id, Today, new SetCheckInRequest(2));
+
+        Assert.Equal(2, item.Count);
+        Assert.Equal(2, (await _app.Db.HabitCheckIns.AsNoTracking().SingleAsync()).Count);
+    }
+
+    private sealed class BeforeFirstSave(Func<Task> action) : SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await action();
+            }
+            return result;
+        }
     }
 }

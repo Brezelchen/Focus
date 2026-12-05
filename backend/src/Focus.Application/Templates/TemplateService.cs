@@ -105,7 +105,7 @@ public sealed class TemplateService(IFocusDbContext db, IClock clock, TagService
         var icon = request.Icon?.Trim();
         template.Icon = string.IsNullOrEmpty(icon) ? DefaultIcon : icon[..Math.Min(icon.Length, 16)];
         template.EstimateMinutes = Guard.Estimate(request.EstimateMinutes);
-        template.Priority = request.Priority;
+        template.Priority = Guard.Priority(request.Priority);
         template.TagId = await tags.EnsureExistsAsync(request.TagId, ct);
         if (request.Checklist is { } checklist) template.Checklist = Guard.Checklist(checklist);
         if (request.Repeat is { } repeat) RecurrenceService.Apply(template, repeat, clock.Today);
