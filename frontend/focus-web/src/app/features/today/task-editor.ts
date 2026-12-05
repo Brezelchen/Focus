@@ -3,6 +3,7 @@ import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, moveItemInArray } fro
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { addDays, formatMinutes, parseIsoDate, todayIso } from '../../core/dates';
 import { Priority, Task, TemplateInput, Template } from '../../core/models';
+import { TASK_ICONS, iconChoices, suggestIcon } from '../../core/icons';
 import { ListStore } from '../../core/list.store';
 import { PlannerStore } from '../../core/planner.store';
 import { parseDuration, parseQuickAdd } from '../../core/quick-add';
@@ -14,7 +15,6 @@ export interface TaskEditorData {
   kind: 'task' | 'template';
 }
 
-const ICONS = ['⭐', '🧺', '🏋️', '📚', '🧘', '🍳', '🧹', '💌', '📧', '🛒', '🌱', '🐕', '💻', '🎨', '🎸', '💊'];
 const ESTIMATES = [5, 15, 25, 30, 45, 60, 90, 120];
 
 /** A checklist row while editing. `id` is null for rows added in this dialog; `key` tracks rows in the list. */
@@ -39,7 +39,7 @@ interface ChecklistRow {
         <input
           class="input"
           [value]="title()"
-          (input)="title.set(value($event))"
+          (input)="setTitle(value($event))"
           (blur)="applyShorthand(false)"
           maxlength="300"
           required
@@ -100,9 +100,10 @@ interface ChecklistRow {
         <div class="field">
           <span>Icon</span>
           <div class="options">
-            @for (i of icons; track i) {
-              <button type="button" class="opt emoji" [class.on]="icon() === i" (click)="icon.set(i)" [attr.aria-pressed]="icon() === i">{{ i }}</button>
+            @for (i of choices(); track i) {
+              <button type="button" class="opt emoji" [class.on]="icon() === i" (click)="pickIcon(i)" [attr.aria-pressed]="icon() === i">{{ i }}</button>
             }
+            <button type="button" class="opt emoji more" (click)="iconsOpen.set(!iconsOpen())" [attr.aria-expanded]="iconsOpen()" [title]="iconsOpen() ? 'Fewer icons' : 'More icons'">{{ iconsOpen() ? '–' : '⋯' }}</button>
           </div>
         </div>
       }
@@ -209,6 +210,7 @@ interface ChecklistRow {
       &.on { color: #fff; background: var(--accent-grad); border-color: transparent; }
     }
     .emoji { width: 38px; padding: 0; font-size: 18px; }
+    .emoji.more { font-size: 16px; font-weight: 800; color: var(--text-muted); }
     .date { width: 150px; height: 32px; border-radius: var(--radius-pill); font-size: 13px; padding: 0 12px; }
     .custom-est {
       width: 150px; height: 32px; border-radius: var(--radius-pill); font-size: 13px; padding: 0 12px;
@@ -253,7 +255,6 @@ export class TaskEditor {
   protected readonly lists = inject(ListStore);
   private readonly toast = inject(ToastService);
 
-  protected readonly icons = ICONS;
   protected readonly estimates = ESTIMATES;
   protected readonly priorities: { id: Priority; label: string }[] = [
     { id: 'low', label: '▽ Low' },
@@ -268,6 +269,12 @@ export class TaskEditor {
   protected readonly tagId = signal<number | null>(this.data.item.tag?.id ?? null);
   protected readonly listId = signal<number | null>('list' in this.data.item ? (this.data.item.list?.id ?? null) : null);
   protected readonly icon = signal('icon' in this.data.item ? this.data.item.icon : '⭐');
+  /** Templates follow the title with a guessed icon until one is picked by hand (or while still on the default). */
+  private readonly autoIcon = signal(this.icon() === '⭐');
+  protected readonly choices = computed(() => iconChoices(TASK_ICONS, this.iconsOpen(), this.guess(), this.icon()));
+  /** The latest icon guessed from the title, so it stays pickable after choosing another. */
+  private readonly guess = signal<string | null>(null);
+  protected readonly iconsOpen = signal(false);
   protected readonly dueDate = signal<string | null>('dueDate' in this.data.item ? this.data.item.dueDate : null);
 
   // ---- Repeat ----
@@ -323,6 +330,18 @@ export class TaskEditor {
     // A value that matches a preset just selects that preset.
     this.customEstimate.set(ESTIMATES.includes(minutes) ? '' : formatMinutes(minutes));
     return true;
+  }
+
+  protected setTitle(title: string): void {
+    this.title.set(title);
+    const guess = suggestIcon(title);
+    if (guess) this.guess.set(guess);
+    if (this.autoIcon()) this.icon.set(guess ?? '⭐');
+  }
+
+  protected pickIcon(icon: string): void {
+    this.icon.set(icon);
+    this.autoIcon.set(false);
   }
 
   protected value(e: Event): string {

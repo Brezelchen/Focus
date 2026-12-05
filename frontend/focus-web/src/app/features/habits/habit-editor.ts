@@ -2,6 +2,7 @@ import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { todayIso } from '../../core/dates';
 import { formatAmount, monthName, monthOf, parseAmount } from '../../core/habits';
+import { HABIT_ICONS, iconChoices, suggestIcon } from '../../core/icons';
 import { Habit, HabitInput, HabitKind, HabitTimeOfDay, IsoDate } from '../../core/models';
 import { RepeatEditor } from '../../shared/repeat-editor';
 
@@ -16,7 +17,6 @@ export interface HabitEditorData {
 
 type Track = 'tick' | 'count' | 'focus';
 
-const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃', '🥗', '🦷', '💊', '🪴', '✍️', '🎸', '📵', '🍬', '☕', '🧠'];
 
 /** Creates or edits a habit. Closes with a HabitInput, or undefined when cancelled. */
 @Component({
@@ -32,7 +32,7 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
         <input
           class="input"
           [value]="title()"
-          (input)="title.set(value($event))"
+          (input)="setTitle(value($event))"
           maxlength="100"
           required
           cdkFocusInitial
@@ -43,10 +43,11 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
       <div class="field">
         <span>Icon</span>
         <div class="options">
-          @for (i of icons; track i) {
-            <button type="button" class="opt emoji" [class.on]="icon() === i" (click)="icon.set(i)" [attr.aria-pressed]="icon() === i">{{ i }}</button>
+          @for (i of choices(); track i) {
+            <button type="button" class="opt emoji" [class.on]="icon() === i" (click)="pickIcon(i)" [attr.aria-pressed]="icon() === i">{{ i }}</button>
           }
-          <input class="input custom-icon" maxlength="4" [value]="icons.includes(icon()) ? '' : icon()" (input)="customIcon($event)" placeholder="🙂" aria-label="Custom emoji" />
+          <button type="button" class="opt emoji more" (click)="iconsOpen.set(!iconsOpen())" [attr.aria-expanded]="iconsOpen()" [title]="iconsOpen() ? 'Fewer icons' : 'More icons'">{{ iconsOpen() ? '–' : '⋯' }}</button>
+          <input class="input custom-icon" maxlength="4" value="" (input)="customIcon($event)" placeholder="🙂" aria-label="Custom emoji" />
         </div>
       </div>
 
@@ -141,6 +142,7 @@ const ICONS = ['✅', '🛏️', '🚶', '💧', '😴', '🧘', '📖', '🏃',
       &.on { color: #fff; background: var(--accent-grad); border-color: transparent; }
     }
     .emoji { width: 38px; padding: 0; font-size: 18px; }
+    .emoji.more { font-size: 16px; font-weight: 800; color: var(--text-muted); }
     .custom-icon { width: 56px; height: 32px; border-radius: var(--radius-pill); text-align: center; font-size: 16px; padding: 0 8px; }
     .target-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; }
     .inline { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
@@ -167,7 +169,6 @@ export class HabitEditor {
   protected readonly ref = inject<DialogRef<HabitInput>>(DialogRef);
   private readonly repeat = viewChild.required(RepeatEditor);
 
-  protected readonly icons = ICONS;
   protected readonly times: { id: HabitTimeOfDay; label: string }[] = [
     { id: 'anytime', label: 'Anytime' },
     { id: 'morning', label: '🌅 Morning' },
@@ -178,6 +179,12 @@ export class HabitEditor {
   private readonly h = this.data.habit;
   protected readonly title = signal(this.h?.title ?? '');
   protected readonly icon = signal(this.h?.icon ?? '✅');
+  /** Follow the title with a guessed icon until one is picked by hand (new habits, or ones still on the default). */
+  private readonly autoIcon = signal(!this.h || this.h.icon === '✅');
+  protected readonly choices = computed(() => iconChoices(HABIT_ICONS, this.iconsOpen(), this.guess(), this.icon()));
+  /** The latest icon guessed from the title, so it stays pickable after choosing another. */
+  private readonly guess = signal<string | null>(null);
+  protected readonly iconsOpen = signal(false);
   protected readonly list = signal<'base' | 'month'>(this.h ? (this.h.month ? 'month' : 'base') : this.data.list);
   protected readonly kind = signal<HabitKind>(this.h?.kind ?? 'build');
   protected readonly track = signal<Track>(this.h ? (this.h.countsFocusMinutes ? 'focus' : this.h.target !== null ? 'count' : 'tick') : 'tick');
@@ -214,9 +221,22 @@ export class HabitEditor {
     if (ok) this.target.set(n);
   }
 
+  protected setTitle(title: string): void {
+    this.title.set(title);
+    const guess = suggestIcon(title);
+    if (guess) this.guess.set(guess);
+    if (this.autoIcon()) this.icon.set(guess ?? '✅');
+  }
+
+  protected pickIcon(icon: string): void {
+    this.icon.set(icon);
+    this.autoIcon.set(false);
+  }
+
   protected customIcon(e: Event): void {
     const v = (e.target as HTMLInputElement).value.trim();
     this.icon.set(v || '✅');
+    this.autoIcon.set(!v);
   }
 
   protected value(e: Event): string {

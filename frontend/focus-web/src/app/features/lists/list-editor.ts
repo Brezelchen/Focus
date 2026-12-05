@@ -1,5 +1,6 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { LIST_ICONS, iconChoices, suggestIcon } from '../../core/icons';
 import { ListInput, TaskList } from '../../core/models';
 
 export interface ListEditorData {
@@ -7,9 +8,10 @@ export interface ListEditorData {
   list: TaskList | null;
 }
 
+const DEFAULT_ICON = '📋';
+
 export type ListEditorResult = { kind: 'save'; input: ListInput } | { kind: 'delete'; deleteTasks: boolean };
 
-const ICONS = ['📋', '🛒', '📚', '🎬', '🎁', '✈️', '🏠', '💼', '💡', '🎮', '🍳', '🌱', '💪', '🎵', '🧳', '🛠️'];
 
 /** Creates or edits a custom list; editing also offers to delete it. */
 @Component({
@@ -24,7 +26,7 @@ const ICONS = ['📋', '🛒', '📚', '🎬', '🎁', '✈️', '🏠', '💼',
         <input
           class="input"
           [value]="name()"
-          (input)="name.set(value($event))"
+          (input)="setName(value($event))"
           maxlength="40"
           placeholder="e.g. Groceries, Books to read, Gift ideas"
           cdkFocusInitial
@@ -35,9 +37,10 @@ const ICONS = ['📋', '🛒', '📚', '🎬', '🎁', '✈️', '🏠', '💼',
       <div class="field">
         <span>Icon</span>
         <div class="icons">
-          @for (i of icons; track i) {
-            <button type="button" class="emoji" [class.on]="icon() === i" (click)="icon.set(i)" [attr.aria-label]="'Icon ' + i">{{ i }}</button>
+          @for (i of choices(); track i) {
+            <button type="button" class="emoji" [class.on]="icon() === i" (click)="pickIcon(i)" [attr.aria-label]="'Icon ' + i">{{ i }}</button>
           }
+          <button type="button" class="emoji more" (click)="iconsOpen.set(!iconsOpen())" [attr.aria-expanded]="iconsOpen()" [title]="iconsOpen() ? 'Fewer icons' : 'More icons'">{{ iconsOpen() ? '–' : '⋯' }}</button>
         </div>
       </div>
 
@@ -78,9 +81,10 @@ const ICONS = ['📋', '🛒', '📚', '🎬', '🎁', '✈️', '🏠', '💼',
     h2 { font-size: 22px; margin: 0 0 16px; }
     .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
     .field > span { font-size: 13px; font-weight: 700; color: var(--text-muted); }
-    .icons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .icons { display: flex; flex-wrap: wrap; gap: 4px; }
+    .emoji.more { font-size: 16px; font-weight: 800; color: var(--text-muted); }
     .emoji {
-      width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--surface-border); background: var(--surface);
+      width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--surface-border); background: var(--surface);
       font-size: 18px; cursor: pointer; transition: transform 0.2s var(--ease-spring);
       &:hover { transform: translateY(-1px); }
       &.on { background: var(--accent-grad); border-color: transparent; }
@@ -100,11 +104,28 @@ export class ListEditor {
   protected readonly data = inject<ListEditorData>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<ListEditorResult>>(DialogRef);
 
-  protected readonly icons = ICONS;
   protected readonly name = signal(this.data.list?.name ?? '');
-  protected readonly icon = signal(this.data.list?.icon ?? ICONS[0]);
+  protected readonly icon = signal(this.data.list?.icon ?? DEFAULT_ICON);
+  /** Follow the name with a guessed icon until one is picked by hand (new lists, or ones still on the default). */
+  private readonly autoIcon = signal(!this.data.list || this.data.list.icon === DEFAULT_ICON);
+  protected readonly choices = computed(() => iconChoices(LIST_ICONS, this.iconsOpen(), this.guess(), this.icon()));
+  /** The latest icon guessed from the title, so it stays pickable after choosing another. */
+  private readonly guess = signal<string | null>(null);
+  protected readonly iconsOpen = signal(false);
   protected readonly showInBacklog = signal(this.data.list?.showInBacklog ?? true);
   protected readonly deleteTasks = signal(false);
+
+  protected setName(name: string): void {
+    this.name.set(name);
+    const guess = suggestIcon(name);
+    if (guess) this.guess.set(guess);
+    if (this.autoIcon()) this.icon.set(guess ?? DEFAULT_ICON);
+  }
+
+  protected pickIcon(icon: string): void {
+    this.icon.set(icon);
+    this.autoIcon.set(false);
+  }
 
   protected value(e: Event): string {
     return (e.target as HTMLInputElement).value;
