@@ -79,14 +79,34 @@ export class HabitStore {
     return this.setCount(item, date, 0, !item.skipped);
   }
 
-  async setCount(item: HabitDayItem, date: IsoDate, count: number, skipped = false, origin?: { x: number; y: number }): Promise<void> {
+  /** Limits: confirms the day stayed within the limit (or takes that back). Only then does a limit count as done. */
+  toggleConfirm(item: HabitDayItem, date: IsoDate, origin?: { x: number; y: number }): Promise<void> {
+    return this.setCount(item, date, item.count, false, origin, !item.confirmed);
+  }
+
+  /** `confirmed` (limits only) left out keeps the day's current confirmation. */
+  async setCount(
+    item: HabitDayItem,
+    date: IsoDate,
+    count: number,
+    skipped = false,
+    origin?: { x: number; y: number },
+    confirmed?: boolean,
+  ): Promise<void> {
     const before = this.find(date);
     const allDoneBefore = !!before && before.due > 0 && before.done === before.due;
-    const optimistic: HabitDayItem = { ...item, count: skipped ? 0 : count, skipped, done: !skipped && meets(item.habit, count) };
+    const isConfirmed = !skipped && (confirmed ?? item.confirmed);
+    const optimistic: HabitDayItem = {
+      ...item,
+      count: skipped ? 0 : count,
+      skipped,
+      confirmed: isConfirmed,
+      done: !skipped && meets(item.habit, count, isConfirmed),
+    };
     this.replace(date, optimistic);
     if (optimistic.done && !item.done) this.celebrate.taskDone(origin);
 
-    const saved = await this.run(this.api.checkIn(item.habit.id, date, skipped ? 0 : count, skipped));
+    const saved = await this.run(this.api.checkIn(item.habit.id, date, skipped ? 0 : count, skipped, confirmed));
     if (!saved) {
       this.replace(date, item);
       return;

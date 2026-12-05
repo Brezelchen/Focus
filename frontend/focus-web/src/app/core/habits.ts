@@ -14,9 +14,17 @@ export function nextCount(item: HabitDayItem): number {
   return item.count + 1;
 }
 
-/** Whether a count completes the habit (mirrors the server: limits are met while count ≤ target). */
-export function meets(habit: Habit, count: number): boolean {
-  if (habit.kind === 'avoid' && habit.target !== null) return count <= habit.target;
+/** An avoid habit with a target, e.g. "Coffee ≤ 2 cups". */
+export function isLimit(habit: Habit): boolean {
+  return habit.kind === 'avoid' && habit.target !== null;
+}
+
+/**
+ * Whether a count completes the habit (mirrors the server). Limits are never met on their own, since 0 is always
+ * under the limit: the day must be confirmed and the count at or under the target.
+ */
+export function meets(habit: Habit, count: number, confirmed = false): boolean {
+  if (isLimit(habit)) return confirmed && count <= habit.target!;
   return count >= (habit.target ?? 1);
 }
 
@@ -28,7 +36,7 @@ export function fillRatio(habit: Habit, count: number): number {
 
 /** Limits can be exceeded; that's the only "over" state. */
 export function isOverLimit(habit: Habit, count: number): boolean {
-  return habit.kind === 'avoid' && habit.target !== null && count > habit.target;
+  return isLimit(habit) && count > habit.target!;
 }
 
 /** The time of day a moment belongs to, for ordering habits. */

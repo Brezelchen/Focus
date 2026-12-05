@@ -8,7 +8,8 @@ namespace Focus.Application.Habits;
 
 /// <summary>What a habit looked like on one day.</summary>
 /// <param name="Due">The rule matched and the day wasn't skipped.</param>
-internal readonly record struct HabitDay(bool Scheduled, bool Due, bool Skipped, int Count, bool Done);
+/// <param name="Confirmed">For limits: the user confirmed staying within the limit.</param>
+internal readonly record struct HabitDay(bool Scheduled, bool Due, bool Skipped, int Count, bool Confirmed, bool Done);
 
 /// <summary>
 /// An in-memory snapshot of habits, their check-ins and daily focus minutes over a date range, so day views,
@@ -66,8 +67,9 @@ internal sealed class HabitLedger
         _checkIns.TryGetValue((habit.Id, date), out var checkIn);
         var skipped = scheduled && checkIn?.Skipped == true;
         var count = habit.CountsFocusMinutes ? _focusMinutes.GetValueOrDefault(date) : checkIn?.Count ?? 0;
+        var confirmed = checkIn?.Confirmed == true;
         var due = scheduled && !skipped;
-        return new HabitDay(scheduled, due, skipped, count, due && habit.IsMet(count));
+        return new HabitDay(scheduled, due, skipped, count, confirmed, due && habit.IsMet(count, confirmed));
     }
 
     /// <summary>Current and best streak of due days that were done. Skipped and not-scheduled days don't count either way.</summary>

@@ -1,7 +1,7 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { longDate } from '../../core/dates';
-import { meets, progressLabel } from '../../core/habits';
+import { isLimit, isOverLimit, meets, progressLabel } from '../../core/habits';
 import { Habit, IsoDate } from '../../core/models';
 
 export interface CheckInData {
@@ -9,11 +9,14 @@ export interface CheckInData {
   date: IsoDate;
   count: number;
   skipped: boolean;
+  confirmed: boolean;
 }
 
 export interface CheckInResult {
   count: number;
   skipped: boolean;
+  /** Limits only; undefined for other habits. */
+  confirmed?: boolean;
 }
 
 /** Sets a habit's count for one day, or marks the day as a rest day. */
@@ -33,7 +36,13 @@ export interface CheckInResult {
           <input class="input num" type="number" min="0" max="9999" [value]="count()" (input)="setCount($event)" aria-label="Count" [disabled]="skipped()" cdkFocusInitial />
           <button type="button" class="icon-btn big" (click)="add(1)" aria-label="One more" [disabled]="skipped()">+</button>
         </div>
-        <p class="progress" [class.met]="met()">{{ label() }} {{ met() ? '✓' : '' }}</p>
+        <p class="progress" [class.met]="met()" [class.over]="over()">{{ label() }} {{ met() ? '✓' : '' }}</p>
+        @if (limit) {
+          <label class="tick">
+            <input type="checkbox" [checked]="confirmed()" (change)="confirmed.set(!confirmed())" [disabled]="skipped()" />
+            ✋ Stayed within the limit
+          </label>
+        }
       } @else {
         <label class="tick">
           <input type="checkbox" [checked]="count() > 0" (change)="count.set(count() > 0 ? 0 : 1)" [disabled]="skipped()" />
@@ -62,6 +71,7 @@ export interface CheckInResult {
     .num { width: 96px; height: 44px; text-align: center; font-size: 20px; font-weight: 700; }
     .progress { text-align: center; font-weight: 700; color: var(--text-muted); margin: 8px 0 12px; }
     .progress.met { color: var(--success); }
+    .progress.over { color: var(--danger); }
     .tick { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 8px 0; cursor: pointer; }
     .tick input { width: 18px; height: 18px; accent-color: var(--accent-2); }
     .rest small { font-weight: 500; }
@@ -75,8 +85,11 @@ export class CheckInDialog {
   protected readonly when = longDate(this.data.date);
   protected readonly count = signal(this.data.count);
   protected readonly skipped = signal(this.data.skipped);
+  protected readonly limit = isLimit(this.data.habit);
+  protected readonly confirmed = signal(this.data.confirmed);
   protected readonly label = computed(() => progressLabel(this.data.habit, this.count()));
-  protected readonly met = computed(() => meets(this.data.habit, this.count()));
+  protected readonly met = computed(() => meets(this.data.habit, this.count(), this.confirmed()));
+  protected readonly over = computed(() => isOverLimit(this.data.habit, this.count()));
 
   protected add(delta: number): void {
     this.count.set(Math.max(0, Math.min(9999, this.count() + delta)));
@@ -88,6 +101,10 @@ export class CheckInDialog {
   }
 
   protected save(): void {
-    this.ref.close({ count: this.skipped() || this.data.habit.countsFocusMinutes ? 0 : this.count(), skipped: this.skipped() });
+    this.ref.close({
+      count: this.skipped() || this.data.habit.countsFocusMinutes ? 0 : this.count(),
+      skipped: this.skipped(),
+      confirmed: this.limit ? !this.skipped() && this.confirmed() : undefined,
+    });
   }
 }

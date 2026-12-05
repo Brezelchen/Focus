@@ -250,6 +250,8 @@ export interface HabitDayItem {
   done: boolean;
   /** Due yesterday and not done: today is the "never miss twice" day. */
   missedYesterday: boolean;
+  /** Limits: the day was confirmed as within the limit (a limit is only done once confirmed). */
+  confirmed: boolean;
 }
 
 export interface HabitMonthNote {
@@ -274,6 +276,7 @@ export interface HabitCell {
   date: IsoDate;
   state: HabitCellState;
   count: number;
+  confirmed: boolean;
 }
 
 export interface HabitRow {

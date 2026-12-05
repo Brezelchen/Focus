@@ -149,13 +149,42 @@ public sealed class HabitTests : IDisposable
         var sugar = await Base("No sugar", kind: HabitKind.Avoid);
         var coffee = await Base("Coffee", target: 2, kind: HabitKind.Avoid);
 
-        Assert.False((await _app.Habits.GetDayAsync(Today)).Items.Single(i => i.Habit.Id == sugar.Id).Done); // needs a tick
+        var day = await _app.Habits.GetDayAsync(Today);
+        Assert.False(day.Items.Single(i => i.Habit.Id == sugar.Id).Done); // needs a tick
+        Assert.False(day.Items.Single(i => i.Habit.Id == coffee.Id).Done); // 0 is under the limit, but it isn't confirmed
         Assert.True((await Tick(sugar, Today)).Done);
+
+        Assert.False((await Tick(coffee, Today, 2)).Done); // logging alone doesn't complete a limit
+        var confirmed = await _app.Habits.SetCheckInAsync(coffee.Id, Today, new SetCheckInRequest(2, Confirmed: true));
+        Assert.True(confirmed is { Done: true, Confirmed: true });
+        Assert.False((await Tick(coffee, Today, 3)).Done); // over the limit; the confirmation stays
         Assert.True((await Tick(coffee, Today, 2)).Done);
-        Assert.False((await Tick(coffee, Today, 3)).Done); // over the limit
 
         var row = (await _app.Habits.GetMonthAsync(Today)).Rows.Single(r => r.Habit.Id == coffee.Id);
+        Assert.Equal(HabitCellState.Done, row.Cells[Today.Day - 1].State);
+        await Tick(coffee, Today, 3);
+        row = (await _app.Habits.GetMonthAsync(Today)).Rows.Single(r => r.Habit.Id == coffee.Id);
         Assert.Equal(HabitCellState.Missed, row.Cells[Today.Day - 1].State);
+    }
+
+    [Fact]
+    public async Task A_limit_can_be_confirmed_with_nothing_logged_and_unconfirmed()
+    {
+        var coffee = await Base("Coffee", target: 2, kind: HabitKind.Avoid);
+
+        Assert.True((await _app.Habits.SetCheckInAsync(coffee.Id, Today, new SetCheckInRequest(0, Confirmed: true))).Done);
+        Assert.True(Assert.Single((await _app.Habits.GetDayAsync(Today)).Items).Done);
+
+        Assert.False((await _app.Habits.SetCheckInAsync(coffee.Id, Today, new SetCheckInRequest(0, Confirmed: false))).Done);
+        Assert.Empty(_app.Db.HabitCheckIns);
+    }
+
+    [Fact]
+    public async Task Only_limits_can_be_confirmed()
+    {
+        var walk = await Base("Walk");
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _app.Habits.SetCheckInAsync(walk.Id, Today, new SetCheckInRequest(1, Confirmed: true)));
     }
 
     [Fact]

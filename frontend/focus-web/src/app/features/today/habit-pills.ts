@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { HabitStore } from '../../core/habit.store';
-import { fillRatio, isOverLimit, progressLabel } from '../../core/habits';
+import { fillRatio, isLimit, isOverLimit, progressLabel } from '../../core/habits';
 import { HabitDayItem, IsoDate } from '../../core/models';
 import { CheckInData, CheckInDialog, CheckInResult } from '../habits/check-in-dialog';
 
@@ -47,10 +47,15 @@ import { CheckInData, CheckInDialog, CheckInResult } from '../habits/check-in-di
             <button class="more" type="button" [cdkMenuTriggerFor]="menu" [attr.aria-label]="'More for ' + item.habit.title">⋯</button>
             <ng-template #menu>
               <div class="action-menu glass" cdkMenu>
+                @if (limit(item) && !item.skipped && (item.confirmed || !over(item))) {
+                  <button cdkMenuItem (cdkMenuItemTriggered)="store.toggleConfirm(item, date())">
+                    {{ item.confirmed ? '↩️ Not done yet' : '✋ Stayed within the limit' }}
+                  </button>
+                }
                 @if (item.habit.target !== null && !item.habit.countsFocusMinutes) {
                   <button cdkMenuItem (cdkMenuItemTriggered)="openAmount(item)">🔢 Set amount…</button>
-                  @if (item.count > 0) {
-                    <button cdkMenuItem (cdkMenuItemTriggered)="store.setCount(item, date(), 0)">↩️ Reset</button>
+                  @if (item.count > 0 || item.confirmed) {
+                    <button cdkMenuItem (cdkMenuItemTriggered)="store.setCount(item, date(), 0, false, undefined, false)">↩️ Reset</button>
                   }
                 }
                 <button cdkMenuItem (cdkMenuItemTriggered)="store.toggleSkip(item, date())">
@@ -149,10 +154,20 @@ export class HabitPills {
     return isOverLimit(item.habit, item.count);
   }
 
+  protected limit(item: HabitDayItem): boolean {
+    return isLimit(item.habit);
+  }
+
   protected ariaLabel(item: HabitDayItem): string {
     if (item.skipped) return `${item.habit.title}: rest day`;
     const progress = item.habit.target !== null ? `, ${this.label(item)}` : '';
-    const action = item.habit.countsFocusMinutes ? '' : item.habit.target !== null ? '. Tap to add one' : item.done ? '. Tap to untick' : '. Tap to tick';
+    const action = item.habit.countsFocusMinutes
+      ? ''
+      : item.habit.target !== null
+        ? `. Tap to add one${isLimit(item.habit) && !item.confirmed ? '; confirm the day from the menu' : ''}`
+        : item.done
+          ? '. Tap to untick'
+          : '. Tap to tick';
     return `${item.habit.title}${progress}${item.done ? ', done' : ''}${action}`;
   }
 
@@ -163,10 +178,10 @@ export class HabitPills {
 
   protected openAmount(item: HabitDayItem): void {
     const ref = this.dialog.open<CheckInResult, CheckInData>(CheckInDialog, {
-      data: { habit: item.habit, date: this.date(), count: item.count, skipped: item.skipped },
+      data: { habit: item.habit, date: this.date(), count: item.count, skipped: item.skipped, confirmed: item.confirmed },
       panelClass: 'focus-dialog',
       backdropClass: 'focus-backdrop',
     });
-    ref.closed.subscribe((r) => r && void this.store.setCount(item, this.date(), r.count, r.skipped));
+    ref.closed.subscribe((r) => r && void this.store.setCount(item, this.date(), r.count, r.skipped, undefined, r.confirmed));
   }
 }

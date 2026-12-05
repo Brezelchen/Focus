@@ -194,7 +194,7 @@ export class HabitEditor {
   protected readonly trackHint = computed(() => {
     const t = this.track();
     if (t === 'focus') return 'fills up by itself from your focus sessions';
-    if (this.kind() === 'avoid') return t === 'tick' ? 'tick the days you stayed clear' : 'log it; done while you stay at or under the limit';
+    if (this.kind() === 'avoid') return t === 'tick' ? 'tick the days you stayed clear' : 'log it, then confirm the day once you stayed at or under the limit';
     return t === 'tick' ? 'tick it when done' : 'tap to count up towards the target';
   });
 

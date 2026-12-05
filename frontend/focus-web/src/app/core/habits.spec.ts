@@ -1,4 +1,4 @@
-import { addMonths, fillRatio, isOverLimit, monthLabel, monthOf, nextCount, orderForNow, progressLabel } from './habits';
+import { addMonths, fillRatio, isOverLimit, meets, monthLabel, monthOf, nextCount, orderForNow, progressLabel } from './habits';
 import { Habit, HabitDayItem } from './models';
 
 function habit(patch: Partial<Habit> = {}): Habit {
@@ -20,7 +20,7 @@ function habit(patch: Partial<Habit> = {}): Habit {
 }
 
 function item(h: Habit, count = 0): HabitDayItem {
-  return { habit: h, count, skipped: false, done: false, missedYesterday: false };
+  return { habit: h, count, skipped: false, done: false, missedYesterday: false, confirmed: false };
 }
 
 describe('habits', () => {
@@ -43,6 +43,14 @@ describe('habits', () => {
     expect(fillRatio(habit(), 1)).toBe(1);
     expect(isOverLimit(habit({ target: 2, kind: 'avoid' }), 3)).toBe(true);
     expect(isOverLimit(habit({ target: 2 }), 3)).toBe(false);
+  });
+
+  it('only counts a limit as met once the day is confirmed', () => {
+    const coffee = habit({ target: 2, kind: 'avoid' });
+    expect(meets(coffee, 0)).toBe(false);
+    expect(meets(coffee, 2, true)).toBe(true);
+    expect(meets(coffee, 3, true)).toBe(false);
+    expect(meets(habit({ target: 2 }), 2)).toBe(true);
   });
 
   it('orders by time of day', () => {

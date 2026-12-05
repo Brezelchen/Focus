@@ -43,14 +43,19 @@ public sealed record SaveHabitRequest(
     bool CountsFocusMinutes = false);
 
 /// <param name="MissedYesterday">Was due yesterday and not done: today is the "never miss twice" day.</param>
-public sealed record HabitDayItemDto(HabitDto Habit, int Count, bool Skipped, bool Done, bool MissedYesterday);
+/// <param name="Confirmed">For limits: the day was confirmed as within the limit.</param>
+public sealed record HabitDayItemDto(HabitDto Habit, int Count, bool Skipped, bool Done, bool MissedYesterday, bool Confirmed = false);
 
 /// <param name="Items">Habits scheduled that day (skipped ones included), base list first.</param>
 /// <param name="Due">Scheduled and not skipped.</param>
 public sealed record HabitDayDto(DateOnly Date, IReadOnlyList<HabitDayItemDto> Items, int Due, int Done, HabitMonthNoteDto? MonthNote);
 
 /// <param name="Skipped">Mark the day as a rest day (keeps the streak). The count is ignored while skipped.</param>
-public sealed record SetCheckInRequest(int Count, bool Skipped = false);
+/// <param name="Confirmed">
+/// Limits only: confirm (or un-confirm) that the day stayed within the limit. Null keeps the current value,
+/// so logging one more doesn't undo a confirmation.
+/// </param>
+public sealed record SetCheckInRequest(int Count, bool Skipped = false, bool? Confirmed = null);
 
 public enum HabitCellState
 {
@@ -63,7 +68,7 @@ public enum HabitCellState
     Missed = 6,
 }
 
-public sealed record HabitCellDto(DateOnly Date, HabitCellState State, int Count);
+public sealed record HabitCellDto(DateOnly Date, HabitCellState State, int Count, bool Confirmed = false);
 
 /// <param name="Rate">Done / due over the days of the range up to today; null when nothing was due yet.</param>
 public sealed record HabitRowDto(HabitDto Habit, IReadOnlyList<HabitCellDto> Cells, double? Rate, int CurrentStreak, int BestStreak, int Total);
@@ -252,7 +257,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
             if (!day.Scheduled) continue;
             var before = ledger.On(habit, yesterday);
             var missed = before.Due && !before.Done && yesterday < clock.Today;
-            items.Add(new HabitDayItemDto(HabitDto.From(habit), day.Count, day.Skipped, day.Done, missed));
+            items.Add(new HabitDayItemDto(HabitDto.From(habit), day.Count, day.Skipped, day.Done, missed, day.Confirmed));
         }
 
         return new HabitDayDto(date, items, items.Count(i => !i.Skipped), items.Count(i => i.Done), await MonthNoteAsync(date, ct));
@@ -271,10 +276,12 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
             if (habit.CountsFocusMinutes && request.Count > 0) throw new ValidationException("This habit counts your focus minutes automatically.");
             if (habit.Target is null && request.Count > 1) throw new ValidationException("This habit is a simple tick.");
         }
+        if (request.Confirmed == true && !habit.IsLimit) throw new ValidationException("Only limits are confirmed.");
 
         var checkIn = await db.HabitCheckIns.FirstOrDefaultAsync(c => c.HabitId == habitId && c.Date == date, ct);
         var count = request.Skipped ? 0 : request.Count;
-        if (count == 0 && !request.Skipped)
+        var confirmed = !request.Skipped && (request.Confirmed ?? checkIn?.Confirmed ?? false);
+        if (count == 0 && !request.Skipped && !confirmed)
         {
             if (checkIn is not null) db.HabitCheckIns.Remove(checkIn);
         }
@@ -287,6 +294,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
             }
             checkIn.Count = count;
             checkIn.Skipped = request.Skipped;
+            checkIn.Confirmed = confirmed;
             checkIn.UpdatedAt = clock.UtcNow;
         }
         await db.SaveChangesAsync(ct);
@@ -295,7 +303,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         var ledger = await HabitLedger.LoadAsync(db, [habit], yesterday, date, ct);
         var day = ledger.On(habit, date);
         var before = ledger.On(habit, yesterday);
-        return new HabitDayItemDto(HabitDto.From(habit), day.Count, day.Skipped, day.Done, before.Due && !before.Done && yesterday < clock.Today);
+        return new HabitDayItemDto(HabitDto.From(habit), day.Count, day.Skipped, day.Done, before.Due && !before.Done && yesterday < clock.Today, day.Confirmed);
     }
 
     /// <summary>The month grid: one row per habit that applies in the month, one cell per day.</summary>
@@ -340,7 +348,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         {
             var day = ledger.On(habit, d);
             var state = CellState(habit, day, d, today);
-            cells.Add(new HabitCellDto(d, state, day.Count));
+            cells.Add(new HabitCellDto(d, state, day.Count, day.Confirmed));
             if (d > today || !day.Due) continue;
             if (d < today || day.Done) due++; // today only counts once it's done
             if (day.Done) done++;
@@ -357,7 +365,7 @@ public sealed class HabitService(IFocusDbContext db, IClock clock)
         if (date > today) return HabitCellState.Future;
         if (day.Skipped) return HabitCellState.Skipped;
         if (day.Done) return HabitCellState.Done;
-        if (habit.IsLimit) return HabitCellState.Missed; // over the limit
+        if (habit.IsLimit && day.Count > habit.Target) return HabitCellState.Missed; // over the limit
         if (day.Count > 0) return HabitCellState.Partial;
         return date < today ? HabitCellState.Missed : HabitCellState.Open;
     }

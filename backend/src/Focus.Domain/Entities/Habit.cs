@@ -5,7 +5,10 @@ public enum HabitKind
     /// <summary>Something to do: done when the count reaches the target (or it's ticked).</summary>
     Build = 0,
 
-    /// <summary>Something to stay clear of. Ticked = stayed clear; with a target it's a limit (done while count ≤ target).</summary>
+    /// <summary>
+    /// Something to stay clear of. Ticked = stayed clear; with a target it's a limit
+    /// (done once the day is confirmed and the count is ≤ target).
+    /// </summary>
     Avoid = 1,
 }
 
@@ -59,7 +62,7 @@ public class Habit : IUserOwned
 
     public List<HabitCheckIn> CheckIns { get; set; } = [];
 
-    /// <summary>An avoid habit with a target: done while the count stays at or below it.</summary>
+    /// <summary>An avoid habit with a target: done once the day is confirmed and the count stayed at or below it.</summary>
     public bool IsLimit => Kind == HabitKind.Avoid && Target is not null;
 
     public bool IsDueOn(DateOnly date) =>
@@ -67,7 +70,11 @@ public class Habit : IUserOwned
         && (Month is not { } m || (date.Year == m.Year && date.Month == m.Month))
         && Recurrence.Occurs(RepeatFrequency, RepeatInterval, RepeatWeekdays, RepeatMonthDay, RepeatStart, date);
 
-    public bool IsMet(int count) => IsLimit ? count <= Target : count >= (Target ?? 1);
+    /// <summary>
+    /// Whether a day's count completes the habit. Limits are never met on their own (0 is always under the limit):
+    /// the day must be confirmed as well.
+    /// </summary>
+    public bool IsMet(int count, bool confirmed) => IsLimit ? confirmed && count <= Target : count >= (Target ?? 1);
 }
 
 /// <summary>What was done for a habit on one day. A day without a row has count 0.</summary>
@@ -81,6 +88,9 @@ public class HabitCheckIn
 
     /// <summary>A rest day (sick, travelling): the habit isn't due that day, so it doesn't break a streak.</summary>
     public bool Skipped { get; set; }
+
+    /// <summary>For limits: the user confirmed they stayed within the limit that day.</summary>
+    public bool Confirmed { get; set; }
 
     public DateTime UpdatedAt { get; set; }
 }

@@ -222,13 +222,13 @@ export class HabitsPage {
 
   private openCheckIn(habit: Habit, cell: HabitCell): void {
     const ref = this.dialog.open<CheckInResult, CheckInData>(CheckInDialog, {
-      data: { habit, date: cell.date, count: cell.count, skipped: cell.state === 'skipped' },
+      data: { habit, date: cell.date, count: cell.count, skipped: cell.state === 'skipped', confirmed: cell.confirmed },
       panelClass: 'focus-dialog',
       backdropClass: 'focus-backdrop',
     });
     ref.closed.subscribe(async (r) => {
       if (!r) return;
-      if (await this.run(this.api.checkIn(habit.id, cell.date, r.count, r.skipped))) void this.changed();
+      if (await this.run(this.api.checkIn(habit.id, cell.date, r.count, r.skipped, r.confirmed))) void this.changed();
     });
   }
 

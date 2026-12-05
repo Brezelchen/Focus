@@ -151,8 +151,9 @@ export class Api {
     return this.http.get<HabitDay>(`/api/habits/day/${date}`);
   }
   /** Sets a day's count (0 clears it), or marks it as a rest day. */
-  checkIn(habitId: number, date: IsoDate, count: number, skipped = false): Observable<HabitDayItem> {
-    return this.http.put<HabitDayItem>(`/api/habits/${habitId}/check-ins/${date}`, { count, skipped });
+  /** `confirmed` (limits only) is left out to keep the day's current confirmation. */
+  checkIn(habitId: number, date: IsoDate, count: number, skipped = false, confirmed?: boolean): Observable<HabitDayItem> {
+    return this.http.put<HabitDayItem>(`/api/habits/${habitId}/check-ins/${date}`, { count, skipped, confirmed });
   }
   habitMonth(month: IsoDate): Observable<HabitMonth> {
     return this.http.get<HabitMonth>(`/api/habits/month/${month.slice(0, 7)}`);
